@@ -1,0 +1,78 @@
+import crypto from 'node:crypto';
+import { Request, Response } from 'express';
+import jwt from 'jsonwebtoken';
+import pool, { isUsingMemoryStore } from './db.js';
+import { getJwtSecret, isProduction } from './config.js';
+
+export const SESSION_COOKIE = 'synapse_session';
+
+export interface JwtPayload {
+  userId: number;
+  username: string;
+  exp?: number;
+  /** Every token issued since cookie sessions has one; tokens stored by the old client do not. */
+  jti?: string;
+}
+
+export function signToken(userId: number, username: string, lifetimeSeconds?: number): string {
+  const expiresIn = lifetimeSeconds ?? (process.env.JWT_EXPIRES_IN ?? '7d') as jwt.SignOptions['expiresIn'];
+  return jwt.sign({ userId, username }, getJwtSecret(), { expiresIn, algorithm: 'HS256', jwtid: crypto.randomUUID() });
+}
+
+export function verifyToken(token: string): JwtPayload | null {
+  try {
+    return jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] }) as JwtPayload;
+  } catch {
+    return null;
+  }
+}
+
+function cookieOptions(req: Request) {
+  return { httpOnly: true, sameSite: 'lax' as const, secure: isProduction || req.secure, path: '/' };
+}
+
+/** Sign the user in: the token only ever lives in an HttpOnly cookie. */
+export function startSession(req: Request, res: Response, userId: number, username: string, lifetimeSeconds?: number): void {
+  const token = signToken(userId, username, lifetimeSeconds);
+  const maxAge = ((verifyToken(token)?.exp ?? 0) * 1000) - Date.now();
+  res.cookie(SESSION_COOKIE, token, { ...cookieOptions(req), maxAge });
+}
+
+export function endSessionCookie(req: Request, res: Response): void {
+  res.clearCookie(SESSION_COOKIE, cookieOptions(req));
+}
+
+export function readCookieToken(req: Request): string | null {
+  for (const part of (req.headers.cookie ?? '').split(';')) {
+    const [name, ...value] = part.trim().split('=');
+    if (name === SESSION_COOKIE) return value.join('=') || null;
+  }
+  return null;
+}
+
+const hashToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
+const memoryRevoked = new Set<string>();
+
+/** Signed-out tokens are refused by every instance until they would have expired anyway. */
+export async function revokeToken(token: string): Promise<void> {
+  const payload = verifyToken(token);
+  if (!payload) return;
+  const hash = hashToken(token);
+  if (isUsingMemoryStore) {
+    memoryRevoked.add(hash);
+    return;
+  }
+  await pool.query(
+    `INSERT INTO revoked_sessions (token_hash, expires_at) VALUES ($1, to_timestamp($2))
+     ON CONFLICT (token_hash) DO NOTHING`,
+    [hash, payload.exp ?? Math.floor(Date.now() / 1000) + 30 * 86400],
+  );
+  await pool.query('DELETE FROM revoked_sessions WHERE expires_at < NOW()');
+}
+
+export async function isRevoked(token: string): Promise<boolean> {
+  const hash = hashToken(token);
+  if (isUsingMemoryStore) return memoryRevoked.has(hash);
+  const { rows } = await pool.query('SELECT 1 FROM revoked_sessions WHERE token_hash = $1', [hash]);
+  return rows.length > 0;
+}

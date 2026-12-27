@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import pool from "../../db.js";
-import { UserRow, publicUser } from "./utils.js";
+import { UserRow, publicUser, isHttpUrl } from "./utils.js";
+import { rateLimit } from "../../middleware/rateLimit.js";
 
 const router = Router();
 
@@ -22,17 +23,6 @@ export async function handleUpdateProfile(
 
   const { name, avatarUrl, profilePicture } = req.body ?? {};
   const requestedAvatar = avatarUrl !== undefined ? avatarUrl : profilePicture;
-
-  console.log(`[handleUpdateProfile] User ID: ${req.user.userId}`);
-  console.log(`[handleUpdateProfile] Incoming payload:`, {
-    name,
-    hasAvatarUrl: avatarUrl !== undefined,
-    hasProfilePicture: profilePicture !== undefined,
-    avatarPreview:
-      typeof requestedAvatar === "string"
-        ? `${requestedAvatar.slice(0, 50)}... (${requestedAvatar.length} chars)`
-        : requestedAvatar,
-  });
 
   // Validate name if provided
   let cleanName: string | null = null;
@@ -58,16 +48,6 @@ export async function handleUpdateProfile(
       requestedAvatar.trim().length > 0
     ) {
       const trimmed = requestedAvatar.trim();
-      // Allow base64 data URIs or http/https URLs
-      if (
-        !trimmed.startsWith("data:image/") &&
-        !/^https?:\/\//i.test(trimmed)
-      ) {
-        res.status(400).json({
-          error: "Profile picture must be a valid image URL or image file.",
-        });
-        return;
-      }
       cleanAvatar = trimmed;
     } else {
       cleanAvatar = null;
@@ -88,16 +68,16 @@ export async function handleUpdateProfile(
       return;
     }
 
+    // A picture already stored is kept as it is; a new one must be a link or a small image
+    const isNew = cleanAvatar && cleanAvatar !== currentUser.avatar_url;
+    if (isNew && !isHttpUrl(cleanAvatar!) && !(cleanAvatar!.startsWith("data:image/") && cleanAvatar!.length <= 1_500_000)) {
+      res.status(400).json({ error: "Profile picture must be a valid image URL or image file." });
+      return;
+    }
+
     const finalName = name !== undefined ? cleanName : currentUser.name;
     const finalAvatar =
       requestedAvatar !== undefined ? cleanAvatar : currentUser.avatar_url;
-
-    console.log(
-      `[handleUpdateProfile] Executing SQL UPDATE for user ${req.user.userId}. finalAvatar:`,
-      typeof finalAvatar === "string"
-        ? `${finalAvatar.slice(0, 50)}... (${finalAvatar.length} chars)`
-        : finalAvatar,
-    );
 
     const { rows: updatedRows } = await pool.query<UserRow>(
       `UPDATE users
@@ -120,12 +100,6 @@ export async function handleUpdateProfile(
     }
 
     const updatedUser = updatedRows[0];
-    console.log(
-      `[handleUpdateProfile] Successfully updated user ID ${updatedUser.id}. Persisted avatar_url:`,
-      updatedUser.avatar_url
-        ? `${updatedUser.avatar_url.slice(0, 50)}...`
-        : null,
-    );
     res.status(200).json({ user: publicUser(updatedUser) });
   } catch (err: unknown) {
     console.error("Update profile error:", err);
@@ -133,9 +107,8 @@ export async function handleUpdateProfile(
   }
 }
 
-router.patch("/profile", handleUpdateProfile);
-router.put("/profile", handleUpdateProfile);
-router.patch("/", handleUpdateProfile);
-router.put("/", handleUpdateProfile);
+const limit = rateLimit({ name: "profile", max: 30, windowSeconds: 600, key: (req) => String(req.user?.userId ?? req.ip) });
+router.patch("/profile", limit, handleUpdateProfile);
+router.put("/profile", limit, handleUpdateProfile);
 
 export default router;

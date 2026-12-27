@@ -13,6 +13,11 @@ router.get('/user/:id', async (req: Request, res: Response): Promise<void> => {
   const param = Array.isArray(rawParam) ? rawParam[0] : (rawParam ?? '');
   const isNumeric = /^\d+$/.test(param);
 
+  if (isNumeric && param.length > 9) {
+    res.status(404).json({ error: 'Player profile not found.' });
+    return;
+  }
+
   try {
     const userQuery = isNumeric
       ? 'SELECT id, username, name, avatar_url, is_history_public, created_at FROM users WHERE id = $1'
@@ -34,7 +39,8 @@ router.get('/user/:id', async (req: Request, res: Response): Promise<void> => {
     }
 
     const player = userRows[0];
-    const isHistoryPublic = player.is_history_public !== false; // public by default
+    // Public by default; the owner always sees their own
+    const isHistoryPublic = player.is_history_public !== false;
 
     // Aggregate stats
     const { rows: statsRows } = await pool.query<{
@@ -83,7 +89,7 @@ router.get('/user/:id', async (req: Request, res: Response): Promise<void> => {
       completed_at: string;
     }> = [];
 
-    if (isHistoryPublic) {
+    if (isHistoryPublic || req.user?.userId === player.id) {
       const { rows: scoreRows } = await pool.query<{
         id: number;
         mode: string;
