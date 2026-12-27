@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import sizes from '../src/data/scaleTruth.json';
@@ -16,6 +17,7 @@ if (db && !['127.0.0.1', 'localhost'].includes(new URL(db).hostname)) {
 
 const run = Date.now().toString(36).slice(-6);
 const SECRET = 'test-secret-test-secret-test-secret';
+const PASSWORD = randomBytes(12).toString('base64url'); // throwaway, new on every run
 const servers: ChildProcess[] = [];
 
 function start(port: number, env: Record<string, string> = {}) {
@@ -70,7 +72,7 @@ async function call(url: string, { method, body, cookie, headers = {} }: Options
 const address = () => ({ 'x-forwarded-for': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250)).join('.')}` });
 
 async function register(name: string) {
-  const r = await call(`${A}/api/auth/register`, { body: { username: `${name}_${run}`, password: 'Verify!2345' }, headers: address() });
+  const r = await call(`${A}/api/auth/register`, { body: { username: `${name}_${run}`, password: PASSWORD }, headers: address() });
   assert.equal(r.status, 201, JSON.stringify(r.json));
   return { id: r.json.user.id as number, name: r.json.user.username as string, cookie: r.cookie!, res: r };
 }
@@ -161,7 +163,7 @@ test('a NUL byte is a bad request, not a server error', async () => {
   for (const url of ['scores/user/%00', 'scores/human-benchmark/user/%00', 'scores/not-color-blind/user/%00']) {
     assert.equal((await call(`${A}/api/scores/${url.slice(7)}`)).status, 400, url);
   }
-  const body = { username: `nul_${run}`, password: 'Verify!2345', name: 'a\u0000b' };
+  const body = { username: `nul_${run}`, password: PASSWORD, name: 'a\u0000b' };
   assert.equal((await call(`${A}/api/auth/register`, { body })).status, 400);
 });
 
@@ -185,7 +187,7 @@ for (const provider of ['github', 'google'] as const) {
     };
     const own = `${provider}-${run}@example.test`;
     const taken = `${provider}-taken-${run}@example.test`;
-    const other = await call(`${A}/api/auth/register`, { body: { username: `${provider.slice(0, 2)}o_${run}`, password: 'Verify!2345', email: taken }, headers: address() });
+    const other = await call(`${A}/api/auth/register`, { body: { username: `${provider.slice(0, 2)}o_${run}`, password: PASSWORD, email: taken }, headers: address() });
     assert.equal(other.status, 201, JSON.stringify(other.json));
 
     const first = await signIn(own);
