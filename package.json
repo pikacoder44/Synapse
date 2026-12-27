@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "fetch:puzzles": "npx tsx server/scripts/fetchPuzzles.ts",
-    "test": "npm test --prefix server"
+    "test": "npm test --prefix server && node --test \"test/*.test.ts\""
   },
   "dependencies": {
     "@react-oauth/google": "^0.13.5",
