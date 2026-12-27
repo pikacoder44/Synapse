@@ -1,121 +1,135 @@
-import { useState } from "react";
-import { LauncherSidebar } from "@/components/home/LauncherSidebar";
-import { LauncherHero } from "@/components/home/LauncherHero";
-import { LauncherCatalog } from "@/components/home/LauncherCatalog";
-import { LAUNCHER_GAMES } from "@/components/home/launcherData";
+import { useEffect, useState } from "react";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
+import { LAUNCHER_GAMES, type LauncherGame } from "@/components/home/launcherData";
+import { Stage } from "@/components/home/Stage";
+import { World } from "@/components/home/World";
+import { Shelf } from "@/components/home/Shelf";
+import { ScaleToy } from "@/components/home/toys/ScaleToy";
+import { HueToy } from "@/components/home/toys/HueToy";
+import { ReflexToy } from "@/components/home/toys/ReflexToy";
+import { CategoryTiles } from "@/components/home/CategoryTiles";
+import { Closing } from "@/components/home/Closing";
+import { GameShortcuts } from "@/components/home/GameShortcuts";
+import { useReducedMotion } from "@/motion/reducedMotion";
+import type { ScaleCategoryId } from "@/data/scaleCategories";
 import { useAuth } from "@/context/AuthContext";
+import { getMyScores } from "@/lib/scoreApi";
+import { getNotColorBlindPersonalBest } from "@/lib/notColorBlindApi";
+import { getHumanBenchmarkPersonalBest } from "@/lib/humanBenchmarkApi";
 import type { AppRoute } from "@/App";
 
+const ROUTES: Record<string, { play: AppRoute; board: AppRoute; toy: () => React.ReactNode }> = {
+  "scale-guess": { play: "scaleGuess", board: "scaleGuessLeaderboard", toy: () => <ScaleToy /> },
+  "not-color-blind": { play: "notColorBlind", board: "notColorBlindLeaderboard", toy: () => <HueToy /> },
+  "human-benchmark": { play: "humanBenchmark", board: "humanBenchmarkLeaderboard", toy: () => <ReflexToy /> },
+};
+
 interface HomePageProps {
-  onNavigate: (route: AppRoute) => void;
-  searchQuery?: string;
+  onNavigate: (route: AppRoute, param?: string | number, category?: ScaleCategoryId) => void;
+  searchQuery: string;
+  onClearSearch: () => void;
 }
 
-export function HomePage({
-  onNavigate,
-  searchQuery: externalSearchQuery,
-}: HomePageProps) {
-  const { isAuthenticated, openLogin } = useAuth();
+export function HomePage({ onNavigate, searchQuery, onClearSearch }: HomePageProps) {
+  const { token } = useAuth();
   const [selectedGameId, setSelectedGameId] = useState<string>("scale-guess");
-  const [isSearchVisible, setIsSearchVisible] = useState<boolean>(false);
-  const [localSearchQuery, setLocalSearchQuery] = useState<string>("");
+  const reduced = useReducedMotion();
+  const [scaleGuessBest, setScaleGuessBest] = useState<{ token: string; score: number } | null>(null);
 
-  const activeSearchQuery =
-    externalSearchQuery !== undefined ? externalSearchQuery : localSearchQuery;
+  useEffect(() => {
+    if (!token) return;
+    let ignore = false;
+    getMyScores()
+      .then((d) => {
+        if (!ignore) setScaleGuessBest({ token, score: d.stats.bestScore });
+      })
+      .catch(() => {
+        /* non-fatal: the row shows no best */
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [token]);
 
-  const activeGame =
-    LAUNCHER_GAMES.find((g) => g.id === selectedGameId) || LAUNCHER_GAMES[0];
+  // 0 means "no score yet" in all three sources
+  const colorBest = getNotColorBlindPersonalBest();
+  const reflexBest = getHumanBenchmarkPersonalBest();
+  const bests: Record<string, string> = {};
+  if (scaleGuessBest && scaleGuessBest.token === token && scaleGuessBest.score > 0) {
+    bests["scale-guess"] = `${scaleGuessBest.score} / 500`;
+  }
+  if (colorBest > 0) bests["not-color-blind"] = `${colorBest} / 500`;
+  if (reflexBest > 0) bests["human-benchmark"] = `${reflexBest} ms`;
 
-  const handleCardNavigate = (href: string) => {
-    const cleanHref = href.toLowerCase().replace(/\/+$/, "");
-    if (cleanHref === "/games/scale-guess" || cleanHref === "/scaleguess") {
-      onNavigate("scaleGuess");
-    } else if (
-      cleanHref === "/games/not-color-blind" ||
-      cleanHref === "/notcolorblind"
-    ) {
-      onNavigate("notColorBlind");
-    } else if (
-      cleanHref === "/games/human-benchmark" ||
-      cleanHref === "/humanbenchmark"
-    ) {
-      onNavigate("humanBenchmark");
-    } else if (
-      cleanHref === "/games/scale-guess/leaderboard" ||
-      cleanHref === "/scaleguess/leaderboard" ||
-      cleanHref === "/leaderboard"
-    ) {
-      onNavigate("scaleGuessLeaderboard");
-    } else if (
-      cleanHref === "/games/not-color-blind/leaderboard" ||
-      cleanHref === "/notcolorblind/leaderboard"
-    ) {
-      onNavigate("notColorBlindLeaderboard");
-    } else if (
-      cleanHref === "/games/human-benchmark/leaderboard" ||
-      cleanHref === "/humanbenchmark/leaderboard"
-    ) {
-      onNavigate("humanBenchmarkLeaderboard");
-    } else if (cleanHref === "/profile") {
-      onNavigate("profile");
-    } else if (cleanHref === "/login") {
-      onNavigate("login");
-    } else {
-      history.pushState(null, "", href);
-      window.dispatchEvent(new PopStateEvent("popstate"));
-    }
-  };
+  const q = searchQuery.toLowerCase().trim();
+  const games = LAUNCHER_GAMES.filter((g) =>
+    [g.title, g.caption, g.subtitle, g.categoryTag, ...g.tags].some((text) => text.toLowerCase().includes(q)),
+  );
 
-  const handleProfileClick = () => {
-    if (isAuthenticated) {
-      onNavigate("profile");
-    } else {
-      openLogin();
-    }
-  };
-
-  const handleSearchToggle = () => {
-    setIsSearchVisible((prev) => !prev);
-    const catalogElement = document.getElementById("store-catalog");
-    if (catalogElement) {
-      catalogElement.scrollIntoView({ behavior: "smooth" });
-    }
-  };
+  const play = (g: LauncherGame) => onNavigate(ROUTES[g.id].play);
+  const board = (g: LauncherGame) => onNavigate(ROUTES[g.id].board);
 
   return (
-    <div className="relative min-h-screen w-full bg-neutral-950 text-neutral-100 flex overflow-x-hidden selection:bg-neutral-800">
-      {/* ── A. Left Vertical Sidebar (Fixed Navigation 1:1 inspo.jpg) ── */}
-      <LauncherSidebar
-        games={LAUNCHER_GAMES}
-        activeGameId={selectedGameId}
-        onSelectGame={(id) => setSelectedGameId(id)}
-        onProfileClick={handleProfileClick}
-        onSearchClick={handleSearchToggle}
-        isSearchActive={isSearchVisible}
-      />
-
-      {/* ── Main Launcher Workspace (offset by sidebar width w-16 md:w-20) ── */}
-      <main className="flex-1 ml-16 md:ml-20 flex flex-col min-h-screen relative z-10">
-        {/* ── B. Full-Bleed Hero Stage (Top 70vh 1:1 inspo.jpg) ── */}
-        <LauncherHero
-          game={activeGame}
-          onPlayGame={handleCardNavigate}
-          onViewLeaderboard={handleCardNavigate}
-        />
-
-        {/* ── C. Lower Store Catalog Section (1:1 inspo.jpg) ── */}
-        <LauncherCatalog
+    <main className="w-full overflow-x-clip">
+      {/* A search shows its results at once, without the stage above them */}
+      {q ? (
+        <h1 className="sr-only">Search results</h1>
+      ) : (
+        <Stage
           games={LAUNCHER_GAMES}
-          onPlayGame={handleCardNavigate}
-          onSelectHeroGame={(id) => setSelectedGameId(id)}
-          searchQuery={activeSearchQuery}
-          onClearSearch={() => setLocalSearchQuery("")}
-          isSearchVisible={isSearchVisible}
-          onSearchChange={setLocalSearchQuery}
+          activeId={selectedGameId}
+          onSelect={setSelectedGameId}
+          bests={bests}
+          onPlay={play}
+          onLeaderboard={board}
         />
+      )}
 
-      </main>
-    </div>
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 lg:py-10 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <motion.h2
+          className="type-hero !text-[clamp(1.75rem,1rem+3vw,3.5rem)]"
+          initial={reduced ? false : { fontStretch: "80%" }}
+          whileInView={{ fontStretch: "125%" }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.6 }}
+        >
+          Pick your test
+        </motion.h2>
+        <GameShortcuts games={games} onPlay={play} />
+      </div>
+
+      <div id="store-catalog">
+        <LayoutGroup>
+          <AnimatePresence initial={false}>
+            {games.map((g, i) => (
+              <World
+                key={g.id}
+                game={g}
+                flip={i % 2 === 1}
+                best={bests[g.id]}
+                toy={ROUTES[g.id].toy()}
+                onPlay={() => play(g)}
+                onLeaderboard={() => board(g)}
+                extra={
+                  g.id === "scale-guess" && <CategoryTiles onPick={(category) => onNavigate("scaleGuess", undefined, category)} />
+                }
+              />
+            ))}
+          </AnimatePresence>
+        </LayoutGroup>
+        {games.length === 0 && (
+          <div role="status" className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-16 flex flex-col items-start gap-4">
+            <p className="type-title">No games match "{searchQuery.trim()}".</p>
+            <button type="button" onClick={onClearSearch} className="btn btn-primary btn-lg">
+              Clear search
+            </button>
+          </div>
+        )}
+      </div>
+
+      <Shelf />
+      <Closing onPlay={(route) => onNavigate(route)} />
+    </main>
   );
 }
 

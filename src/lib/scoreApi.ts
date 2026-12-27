@@ -1,4 +1,4 @@
-import { API_BASE } from "./apiConfig";
+import { apiFetch } from "./apiConfig";
 
 
 export interface GameResult {
@@ -66,10 +66,10 @@ async function handleResponse<T>(res: Response): Promise<T> {
 }
 
 export interface RoundGuessPayload {
+  /** Catalog id of the object guessed; the server looks up its true size. */
+  targetId: string;
   /** Player's guessed measurement in metres. */
   guess: number;
-  /** Correct measurement in metres. */
-  correct: number;
   /** Time spent on this round in milliseconds. */
   elapsedMs: number;
   /** Optional metadata carried through to storage. */
@@ -77,53 +77,39 @@ export interface RoundGuessPayload {
 }
 
 export async function submitScore(
-  token: string,
   payload: {
     mode?: string;
+    submissionId?: string;
     /** Array of per-round guesses. Scores are recalculated server-side. */
     rounds: RoundGuessPayload[];
   }
 ): Promise<{ success: boolean; result: GameResult }> {
-  const res = await fetch(`${API_BASE}/api/scores`, {
+  const res = await apiFetch(`/api/scores`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify(payload),
   });
   return handleResponse(res);
 }
 
-export async function getMyScores(token: string): Promise<{
+export async function getMyScores(): Promise<{
   recentGames: GameResult[];
   stats: UserStats;
 }> {
-  const res = await fetch(`${API_BASE}/api/scores/me`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const res = await apiFetch(`/api/scores/me`);
   return handleResponse(res);
 }
 
 export async function getLeaderboard(): Promise<{ leaderboard: LeaderboardEntry[] }> {
-  const res = await fetch(`${API_BASE}/api/scores/leaderboard`);
+  const res = await apiFetch(`/api/scores/leaderboard`);
   return handleResponse(res);
 }
 
 export async function getPublicPlayerProfile(
   userIdOrUsername: number | string
 ): Promise<PublicPlayerProfile> {
-  const res = await fetch(`${API_BASE}/api/scores/user/${encodeURIComponent(userIdOrUsername)}`);
+  const res = await apiFetch(`/api/scores/user/${encodeURIComponent(userIdOrUsername)}`);
   return handleResponse<PublicPlayerProfile>(res);
 }
-
-// Development console helper for quick leaderboard visual testing
-if (typeof window !== "undefined" && import.meta.env.DEV) {
-  if (!(window as unknown as { seedDummyScores?: unknown }).seedDummyScores) {
-    (window as unknown as { seedDummyScores: () => void }).seedDummyScores = () => {
-      console.log("Triggering seedDummyScores dev event...");
-      window.dispatchEvent(new CustomEvent("seed-dummy-scores"));
-    };
-  }
-}
-

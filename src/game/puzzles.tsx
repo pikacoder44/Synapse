@@ -4,26 +4,12 @@ import rawPuzzles from "../data/puzzles.json";
 import rawPuzzleSets from "../data/puzzleSets.json";
 
 /**
- * Fallback viewBox cache in case an item doesn't specify an explicit viewBox.
- */
-const SILHOUETTE_VIEWBOXES: Record<string, { x: number; y: number; width: number; height: number }> = {
-  "burj-khalifa": { x: -9, y: -82.8, width: 108, height: 993.6 },
-  "eiffel-tower": { x: -9, y: -33, width: 108, height: 396 },
-  "moon": { x: -10, y: -10, width: 120, height: 120 },
-  "saturn-v": { x: -4, y: -43.5, width: 48, height: 522 },
-  "blue-whale": { x: -30, y: -9.46, width: 360, height: 113.5 },
-  "human": { x: -5.2, y: -18.59, width: 62.4, height: 223.09 },
-  "dog": { x: -9.2, y: -7.4, width: 110.4, height: 88.8 },
-  "car-sedan": { x: -18.8, y: -6.2, width: 225.6, height: 74.4 },
-};
-
-/**
  * Map Wikidata-ingested items to GameObject models for the game engine.
  * Reads exact zero-empty-space viewBox directly from normalized item records.
  */
 export const GAME_OBJECTS: Record<string, GameObject> = Object.fromEntries(
   (rawPuzzles as PuzzleItem[]).map((item) => {
-    const vb = item.viewBox ?? SILHOUETTE_VIEWBOXES[item.id] ?? { x: 0, y: 0, width: 100, height: 100 };
+    const vb = item.viewBox ?? { x: 0, y: 0, width: 100, height: 100 };
     const obj: GameObject = {
       id: item.id,
       name: item.name,
@@ -65,7 +51,11 @@ export function getObjectsByCategory(category: ItemCategory): GameObject[] {
   return OBJECTS_BY_CATEGORY[category] || [];
 }
 
-import { isCompatiblePair, generateSmartSession } from "@/games/scale-guess/data/items";
+import {
+  isCompatiblePair,
+  generateSmartSession,
+  getSmartPuzzlesByCategory,
+} from "@/games/scale-guess/data/items";
 
 /**
  * Dynamic reference-target puzzle pairings loaded from database/JSON,
@@ -96,12 +86,15 @@ export const PUZZLES: Puzzle[] = (rawPuzzleSets as StoredPuzzle[])
   .filter((p): p is Puzzle => p !== null);
 
 
+import type { ScaleCategoryId } from "@/data/scaleCategories";
+
 /**
- * Filter puzzles by scale tier.
+ * Filter puzzles by scale tier or ScaleCategoryId.
  */
-export function getPuzzlesByCategory(category?: ItemCategory): Puzzle[] {
-  if (!category) return PUZZLES;
-  return PUZZLES.filter((p) => p.category === category);
+export function getPuzzlesByCategory(
+  category?: ScaleCategoryId | ItemCategory,
+): Puzzle[] {
+  return getSmartPuzzlesByCategory(category);
 }
 
 /**
@@ -109,7 +102,7 @@ export function getPuzzlesByCategory(category?: ItemCategory): Puzzle[] {
  */
 export function pickRandomPuzzle(
   excludeIds?: string | string[],
-  category?: ItemCategory,
+  category?: ScaleCategoryId | ItemCategory,
 ): Puzzle {
   const excludeSet = new Set(
     Array.isArray(excludeIds) ? excludeIds : excludeIds ? [excludeIds] : [],
@@ -127,9 +120,10 @@ export function pickRandomPuzzle(
  */
 export function generateGameSession(options?: {
   count?: number;
-  category?: ItemCategory;
+  category?: ScaleCategoryId | ItemCategory;
   excludeIds?: string[];
 }): Puzzle[] {
   return generateSmartSession(options);
 }
+
 

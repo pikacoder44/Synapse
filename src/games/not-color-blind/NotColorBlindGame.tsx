@@ -1,6 +1,11 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { Check, RotateCcw, Sparkles, ArrowRight, Trophy, Clock, X, LogIn } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
+import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from "react";
+import { X } from "lucide-react";
+import { Dialog } from "@/components/common/Dialog";
+import { GuestPrompt } from "@/components/game/GuestPrompt";
+import { MatchStage } from "@/components/result/MatchStage";
+import { useSequence } from "@/motion/useSequence";
+import { Counter } from "@/motion/Counter";
+import { RoundTicks } from "@/components/game/RoundTicks";
 import type { ColorHSB, GamePhase, ScoreBreakdown, NotColorBlindRoundRecord } from "./types";
 import {
   randomTargetHsb,
@@ -11,6 +16,7 @@ import {
   isLightColor,
 } from "./color";
 import { VerticalSlider } from "./VerticalSlider";
+import { newSubmissionId } from "@/lib/apiConfig";
 import { useAuth } from "@/context/AuthContext";
 import {
   submitNotColorBlindScore,
@@ -20,6 +26,10 @@ import {
 const TOTAL_ROUNDS = 5;
 const MEMORIZE_DURATION_MS = 5000; // 5.00 seconds precision countdown
 const RECALL_DURATION_SECONDS = 60;
+
+// One box for every phase, so nothing jumps between them
+const SURFACE = 
+  "h-[clamp(280px,calc(100svh-340px),460px)] sm:h-[clamp(280px,calc(100svh-340px),680px)]";
 
 export interface ScoreSubmissionState {
   isSubmitting: boolean;
@@ -35,6 +45,7 @@ interface PendingMatchScore {
 }
 
 interface NotColorBlindGameProps {
+  personalBest: number;
   onPhaseChange?: (phase: GamePhase) => void;
   onScoreSubmitted?: (record: NotColorBlindScoreRecord, isPersonalBest: boolean) => void;
   onOpenLeaderboard?: () => void;
@@ -42,6 +53,7 @@ interface NotColorBlindGameProps {
 }
 
 export function NotColorBlindGame({
+  personalBest,
   onPhaseChange,
   onScoreSubmitted,
   onOpenLeaderboard,
@@ -128,6 +140,9 @@ export function NotColorBlindGame({
     return () => cancelAnimationFrame(animId);
   }, [phase, targetColor, startRecallPhase]);
 
+  // One id for the match on screen; Play again makes the next one
+  const matchIdRef = useRef(newSubmissionId());
+
   // Submit final cumulative match score to API
   const submitFinalMatchScore = useCallback(
     async (completedRounds: NotColorBlindRoundRecord[], matchScore: number) => {
@@ -164,14 +179,15 @@ export function NotColorBlindGame({
 
         const res = await submitNotColorBlindScore(
           {
+            submissionId: matchIdRef.current,
+            rounds: completedRounds.map(({ targetHsb, predictedHsb, timeTakenSeconds }) => ({ targetHsb, predictedHsb, timeTakenSeconds })),
             userId,
             playerName,
             score: matchScore,
             targetHsb: lastRound.targetHsb,
             predictedHsb: lastRound.predictedHsb,
             timeTakenSeconds: avgRecallTime,
-          },
-          token
+          }
         );
 
         setSubmissionState({
@@ -185,6 +201,8 @@ export function NotColorBlindGame({
 
         onScoreSubmitted?.(res.scoreRecord, Boolean(res.isPersonalBest));
       } catch (err: unknown) {
+        // Refused: do not send it again
+        setPendingMatchScore(null);
         setSubmissionState({
           isSubmitting: false,
           isSubmitted: false,
@@ -214,7 +232,8 @@ export function NotColorBlindGame({
       recallStartTimeRef.current > 0
         ? (performance.now() - recallStartTimeRef.current) / 1000
         : Math.max(0.1, RECALL_DURATION_SECONDS - recallSeconds);
-    const finalTime = Math.max(0.1, Number(elapsedSec.toFixed(2)));
+    // A hidden tab can suspend the countdown, so the wall clock may exceed the recall minute
+    const finalTime = Math.min(RECALL_DURATION_SECONDS, Math.max(0.1, Number(elapsedSec.toFixed(2))));
     setTimeTakenSeconds(finalTime);
 
     const scoreBreakdown = calculateColorScore(activeTarget, prediction);
@@ -273,6 +292,7 @@ export function NotColorBlindGame({
 
   // Reset to a brand new 5-round game match
   const handlePlayAgain = useCallback(() => {
+    matchIdRef.current = newSubmissionId();
     setCurrentRound(1);
     setRoundScores([]);
     setRounds([]);
@@ -322,6 +342,8 @@ export function NotColorBlindGame({
   // Keyboard shortcuts (Enter to Start / Lock In / Advance / Play Again, Escape to Back)
   useEffect(() => {
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      // Controls and dialogs act on Enter themselves
+      if ((e.target as Element).closest?.("button, a, input, dialog")) return;
       if (e.key === "Enter" && !e.repeat) {
         if (phase === "IDLE") {
           e.preventDefault();
@@ -373,11 +395,6 @@ export function NotColorBlindGame({
     b: 100,
   })})`;
 
-  // Adaptive contrast text styling
-  const upperIsLight = isLightColor(prediction);
-  const lowerIsLight = targetColor ? isLightColor(targetColor) : false;
-  const targetIsLight = targetColor ? isLightColor(targetColor) : false;
-
   // Precision 5.00s countdown format (seconds + 2-digit milliseconds)
   const totalHundredths = Math.max(0, Math.floor(memorizeRemainingMs / 10));
   const sec = Math.floor(totalHundredths / 100);
@@ -395,672 +412,384 @@ export function NotColorBlindGame({
     return Number((totalScore / rounds.length).toFixed(1));
   }, [rounds, totalScore]);
 
+  // Keep the keyboard in the game: each phase starts on its first control
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    rootRef.current
+      ?.querySelector<HTMLElement>("[role=slider], .btn-primary")
+      ?.focus({ preventScroll: true });
+  }, [phase]);
+
+  const isPlaying = phase !== "IDLE" && phase !== "MATCH_SUMMARY";
+  const { isSubmitting, isSubmitted, isPersonalBest, isOffline, error } = submissionState;
+  const status = isSubmitting
+    ? { text: "Saving score" }
+    : error
+      ? { text: "Score not saved. Check your connection.", isError: true }
+      : isSubmitted
+        ? {
+            text: [
+              isPersonalBest && "New personal best.",
+              isOffline
+                ? "Saved on this device. It is not on the leaderboard."
+                : "Score saved",
+            ]
+              .filter(Boolean)
+              .join(" "),
+          }
+        : null;
+
   return (
-    <div className="w-full flex flex-col items-center justify-center">
-      {/* ─────────────────────────────────────────────────────────────
-          TOP HUD: Subtle Round Indicator Pill & Match Status
-      ───────────────────────────────────────────────────────────── */}
-      {(phase === "MEMORIZE" || phase === "RECALL" || phase === "ROUND_RESULT" || phase === "RESULT") && (
-        <div className="w-full max-w-xl flex items-center justify-between px-2 mb-3 select-none">
-          {/* Round Indicator Pill + Visual Progress Pips */}
-          <div className="flex items-center gap-2 sm:gap-3">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-bold tracking-wider bg-secondary/80 border border-border/80 text-foreground shadow-xs">
-              <span className="text-primary font-black">ROUND {currentRound}</span>
-              <span className="text-muted-foreground/60">/</span>
-              <span className="text-muted-foreground">{TOTAL_ROUNDS}</span>
-            </div>
-
-            {/* 5-Pip Round Progress Indicator */}
-            <div className="flex items-center gap-1.5" aria-label="Match round progress">
-              {Array.from({ length: TOTAL_ROUNDS }).map((_, idx) => {
-                const roundNum = idx + 1;
-                const isPast = roundNum < currentRound;
-                const isCurrent = roundNum === currentRound;
-                return (
-                  <div
-                    key={roundNum}
-                    className={`w-2 h-2 rounded-full transition-all duration-300 ${
-                      isPast
-                        ? "bg-primary shadow-[0_0_8px_rgba(59,130,246,0.5)] scale-100"
-                        : isCurrent
-                        ? "bg-primary ring-2 ring-primary/40 ring-offset-1 ring-offset-background scale-110"
-                        : "bg-secondary border border-border/70"
-                    }`}
-                    title={`Round ${roundNum}`}
-                  />
-                );
-              })}
-            </div>
-
-            {/* Running Total Match Score (Shown after round 1) */}
-            {roundScores.length > 0 && phase !== "ROUND_RESULT" && phase !== "RESULT" && (
-              <div className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-primary/10 text-primary border border-primary/20">
-                <span className="text-muted-foreground text-[10px] uppercase font-semibold">Score:</span>
-                <span className="font-extrabold">{totalScore}</span>
-              </div>
-            )}
-          </div>
-
-          {/* Right Section: Urgent Countdown in Recall Phase */}
-          {phase === "RECALL" && (
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/70 font-semibold hidden xs:inline">
-                Time:
-              </span>
-              <div
-                className={`font-mono text-2xl sm:text-3xl font-black tabular-nums tracking-tight leading-none transition-all duration-200 ${
-                  recallSeconds <= 5
-                    ? "text-rose-500 animate-[pulse_0.6s_ease-in-out_infinite] scale-105"
-                    : recallSeconds <= 15
-                    ? "text-amber-400 animate-pulse"
-                    : "text-foreground"
-                }`}
-              >
-                <span className="opacity-35 text-base sm:text-lg font-semibold mr-0.5">00:</span>
-                {recallSeconds.toString().padStart(2, "0")}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ─────────────────────────────────────────────────────────────
-          PRE-GAME IDLE STATE (Placeholder Canvas)
-      ───────────────────────────────────────────────────────────── */}
-      {phase === "IDLE" && (
-        <div className="w-full max-w-xl flex flex-col items-center gap-6 py-2 select-none">
-          <div className="w-full h-80 sm:h-96 rounded-3xl border border-neutral-800/30 bg-neutral-900/10 backdrop-blur-xs flex flex-col items-center justify-center p-6 sm:p-8" />
-        </div>
-      )}
-
-      {/* ─────────────────────────────────────────────────────────────
-          PRE-GAME INSTRUCTION MODAL (Ultra-Minimalist)
-      ───────────────────────────────────────────────────────────── */}
-      <AnimatePresence>
-        {phase === "IDLE" && (
-          <motion.div
-            key="not-color-blind-instruction-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="not-color-blind-modal-title"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18, ease: "easeOut" }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-950/90 backdrop-blur-sm"
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 8 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 8 }}
-              transition={{ duration: 0.18, ease: "easeOut" }}
-              className="relative w-full max-w-sm rounded-2xl bg-neutral-900/90 border border-white/5 p-8 md:p-10 text-center shadow-2xl"
-            >
-              {onBackToHome && (
-                <button
-                  type="button"
-                  onClick={onBackToHome}
-                  aria-label="Back to Games"
-                  className="absolute top-4 right-4 w-7 h-7 rounded-lg flex items-center justify-center text-neutral-500 hover:text-neutral-200 transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-
-              <h2
-                id="not-color-blind-modal-title"
-                className="text-2xl font-bold tracking-tight text-neutral-100 mb-3"
-              >
-                Not Color Blind
-              </h2>
-
-              <p className="text-sm text-neutral-400 leading-relaxed mb-8">
-                Memorize the color in 5 seconds, then recreate it using the Hue, Saturation, and Brightness sliders.
-              </p>
-
-              <button
-                type="button"
-                onClick={handleStartGame}
-                autoFocus
-                className="w-full py-3.5 rounded-xl font-medium bg-neutral-100 hover:bg-white text-neutral-950 active:scale-[0.96] transition-all duration-100 will-change-transform transform-gpu text-sm tracking-wide cursor-pointer"
-              >
-                Play Now
-              </button>
-            </motion.div>
-          </motion.div>
+    <div
+      ref={rootRef}
+      // A held Enter must not run through the phases
+      onKeyDown={(e) => {
+        if (e.repeat && e.key === "Enter") e.preventDefault();
+      }}
+    >
+      <div className="h-9 mb-2 flex items-center justify-between">
+        {isPlaying ? (
+          <RoundTicks current={currentRound} total={TOTAL_ROUNDS} fills={roundScores.map((n) => n / 100)} />
+        ) : (
+          <span className="type-caption">5 rounds</span>
         )}
-      </AnimatePresence>
 
-      {/* ─────────────────────────────────────────────────────────────
-          PHASE 1: MEMORIZATION STAGE (5.00 to 0.00 Precision Countdown)
-      ───────────────────────────────────────────────────────────── */}
-      {phase === "MEMORIZE" && targetColor && (
-        <div className="w-full max-w-xl flex flex-col items-center gap-6 py-2">
-          {/* Glassmorphic Color Preview Card */}
-          <div
-            className="w-full h-80 sm:h-96 rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.6)] border border-white/15 relative overflow-hidden flex flex-col justify-between p-6 sm:p-8 transition-all duration-300"
-            style={{ backgroundColor: hsbToCss(targetColor) }}
-          >
-            {/* Top-Left: Hex value with dynamic contrast */}
-            <div className="flex justify-start">
-              <span
-                className={`font-mono text-sm sm:text-base font-bold tracking-wider select-none ${
-                  targetIsLight ? "text-neutral-950" : "text-white"
-                }`}
-              >
-                {hsbToHex(targetColor)}
-              </span>
-            </div>
-
-            {/* Top-Right Precision Countdown: Seamless 3-digit Timer */}
-            <div className="absolute top-6 right-6 sm:top-8 sm:right-8 flex flex-col items-end select-none">
-              <div
-                className={`flex items-baseline font-mono tabular-nums tracking-tight leading-none select-none text-5xl sm:text-6xl font-extrabold ${
-                  targetIsLight ? "text-neutral-950" : "text-white"
-                }`}
-              >
-                <div className="relative inline-flex items-baseline overflow-hidden">
-                  <AnimatePresence mode="popLayout">
-                    <motion.span
-                      key={sec}
-                      initial={{ y: -20, opacity: 0 }}
-                      animate={{ y: 0, opacity: 1 }}
-                      exit={{ y: 20, opacity: 0 }}
-                      transition={{ duration: 0.25, ease: "easeOut" }}
-                      className="inline-block font-mono font-extrabold tabular-nums"
-                    >
-                      {sec}
-                    </motion.span>
-                  </AnimatePresence>
-                </div>
-                <span className="font-mono font-extrabold tabular-nums">
-                  {msStr}
-                </span>
-              </div>
-              <span
-                className={`text-xs sm:text-sm font-medium tracking-wide mt-1.5 ${
-                  targetIsLight ? "text-neutral-950/75" : "text-white/75"
-                }`}
-              >
-                seconds to remember
-              </span>
-            </div>
-
-            {/* Bottom: HSB readout with dynamic contrast */}
-            <div
-              className={`font-mono text-xs sm:text-sm font-semibold tracking-tight select-none ${
-                targetIsLight ? "text-neutral-950/80" : "text-white/80"
-              }`}
-            >
-              H: {targetColor.h}° &nbsp; S: {targetColor.s}% &nbsp; B: {targetColor.b}%
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ─────────────────────────────────────────────────────────────
-          PHASE 2: RECALL STAGE (Tight 2px Sliders on Left, Color Preview on Right)
-      ───────────────────────────────────────────────────────────── */}
-      {phase === "RECALL" && (
-        <div className="w-full max-w-2xl flex flex-col items-center gap-6 py-1">
-          {/* Interactive Recall Stage: Tight 2px Sliders on the LEFT, Color Preview Card on the RIGHT */}
-          <div className="flex flex-col sm:flex-row items-center sm:items-stretch justify-center gap-6 sm:gap-8 w-full">
-            {/* 3 Vertical Sliders with exact 2px gap (Zero labels, zero percentage text) */}
-            <div className="flex items-center justify-center gap-0.5 shrink-0">
-              <VerticalSlider
-                value={prediction.h}
-                min={0}
-                max={360}
-                gradient={hueGradient}
-                onChange={(h) => setPrediction((prev) => ({ ...prev, h }))}
-                ariaLabel="Hue Picker"
-              />
-              <VerticalSlider
-                value={prediction.s}
-                min={0}
-                max={100}
-                gradient={satGradient}
-                onChange={(s) => setPrediction((prev) => ({ ...prev, s }))}
-                ariaLabel="Saturation Slider"
-              />
-              <VerticalSlider
-                value={prediction.b}
-                min={0}
-                max={100}
-                gradient={briGradient}
-                onChange={(b) => setPrediction((prev) => ({ ...prev, b }))}
-                ariaLabel="Brightness Slider"
-              />
-            </div>
-
-            {/* Interactive Color Preview Card on the RIGHT */}
-            <div
-              className="flex-1 w-full min-h-65 sm:min-h-75 rounded-3xl border border-white/15 shadow-2xl relative overflow-hidden flex flex-col justify-between p-6 sm:p-7 transition-colors duration-75"
-              style={{ backgroundColor: hsbToCss(prediction) }}
-            >
-              {/* Top-Right: Hex value with dynamic contrast */}
-              <div className="flex justify-end w-full">
-                <span
-                  className={`font-mono text-sm sm:text-base font-bold tracking-wider select-none ${
-                    upperIsLight ? "text-neutral-950" : "text-white"
-                  }`}
-                >
-                  {hsbToHex(prediction)}
-                </span>
-              </div>
-
-              {/* Bottom: HSB readout with dynamic contrast */}
-              <div
-                className={`font-mono text-xs sm:text-sm font-semibold tracking-tight select-none ${
-                  upperIsLight ? "text-neutral-950/80" : "text-white/80"
-                }`}
-              >
-                H: {prediction.h}° &nbsp; S: {prediction.s}% &nbsp; B: {prediction.b}%
-              </div>
-            </div>
-          </div>
-
-          {/* Minimal Lock In Color Submission Button */}
-          <div className="w-full flex justify-center pt-2">
-            <button
-              type="button"
-              onClick={handleLockIn}
-              className="inline-flex items-center justify-center gap-2 px-8 py-3 rounded-xl bg-primary text-primary-foreground font-semibold text-sm hover:brightness-110 active:scale-[0.96] transition-all duration-100 will-change-transform transform-gpu cursor-pointer shadow-lg shadow-primary/25"
-            >
-              <Check className="w-4 h-4" />
-              <span>Lock In Color</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ─────────────────────────────────────────────────────────────
-          PHASE 3: ROUND RESULT CARD (Current Round Score + Next Round / Final CTA)
-      ───────────────────────────────────────────────────────────── */}
-      {(phase === "ROUND_RESULT" || phase === "RESULT") && roundResult && targetColor && (
-        <div className="w-full max-w-lg flex flex-col items-center gap-5 py-1">
-          {/* Running Match Progress Pill */}
-          <div className="w-full flex items-center justify-between px-1 text-xs font-mono text-muted-foreground">
-            <span>Round {currentRound} of {TOTAL_ROUNDS}</span>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] uppercase opacity-75">Running Total:</span>
-              <span className="font-bold text-foreground">{totalScore}</span>
-              <span className="opacity-60">/ {currentRound * 100}</span>
-            </div>
-          </div>
-
-          {/* Single Clean Split Card */}
-          <div className="w-full rounded-3xl overflow-hidden border border-border/60 shadow-2xl bg-card">
-            {/* Upper Section ("Your Prediction") */}
-            <div
-              className="relative p-6 sm:p-8 flex flex-col justify-between min-h-45 sm:min-h-50 transition-colors"
-              style={{ backgroundColor: hsbToCss(prediction) }}
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <span
-                    className={`text-[11px] sm:text-xs font-mono uppercase tracking-widest font-bold select-none ${
-                      upperIsLight ? "text-neutral-950/70" : "text-white/70"
-                    }`}
-                  >
-                    Your Prediction
-                  </span>
-                  <div
-                    className={`font-mono text-base sm:text-lg font-bold mt-1 tracking-wider select-none ${
-                      upperIsLight ? "text-neutral-950" : "text-white"
-                    }`}
-                  >
-                    {hsbToHex(prediction)}
-                  </div>
-                </div>
-
-                {/* Big bold round score in the upper right with adaptive contrast */}
-                <div className="flex flex-col items-end select-none">
-                  <div
-                    className={`flex items-baseline gap-1 ${
-                      upperIsLight ? "text-neutral-950" : "text-white"
-                    }`}
-                  >
-                    <span className="text-5xl sm:text-6xl font-mono font-black tracking-tighter leading-none">
-                      {roundResult.score}
-                    </span>
-                    <span
-                      className={`text-sm sm:text-base font-mono font-bold ${
-                        upperIsLight ? "text-neutral-950/70" : "text-white/70"
-                      }`}
-                    >
-                      / 100
-                    </span>
-                  </div>
-                  <span
-                    className={`text-[11px] font-mono tracking-wider uppercase mt-1 ${
-                      upperIsLight ? "text-neutral-950/60" : "text-white/60"
-                    }`}
-                  >
-                    Round {currentRound} Score
-                  </span>
-                </div>
-              </div>
-
-              {/* Bottom: HSB readout with dynamic contrast and recall time */}
-              <div
-                className={`mt-auto pt-4 flex items-center justify-between font-mono text-xs sm:text-sm font-semibold tracking-tight select-none ${
-                  upperIsLight ? "text-neutral-950/80" : "text-white/80"
-                }`}
-              >
-                <span>
-                  H: {prediction.h}° &nbsp; S: {prediction.s}% &nbsp; B: {prediction.b}%
-                </span>
-                <span className="text-[11px] opacity-75 font-mono">
-                  {timeTakenSeconds}s recall
-                </span>
-              </div>
-            </div>
-
-            {/* Minimal horizontal dividing line */}
-            <div className="h-px w-full bg-black/20 dark:bg-white/20" />
-
-            {/* Lower Section ("Original") */}
-            <div
-              className="relative p-6 sm:p-8 flex flex-col justify-between min-h-45 sm:min-h-50 transition-colors"
-              style={{ backgroundColor: hsbToCss(targetColor) }}
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <span
-                    className={`text-[11px] sm:text-xs font-mono uppercase tracking-widest font-bold select-none ${
-                      lowerIsLight ? "text-neutral-950/70" : "text-white/70"
-                    }`}
-                  >
-                    Original
-                  </span>
-                  <div
-                    className={`font-mono text-base sm:text-lg font-bold mt-1 tracking-wider select-none ${
-                      lowerIsLight ? "text-neutral-950" : "text-white"
-                    }`}
-                  >
-                    {hsbToHex(targetColor)}
-                  </div>
-                </div>
-              </div>
-
-              {/* Bottom: HSB readout with dynamic contrast */}
-              <div
-                className={`mt-auto pt-4 font-mono text-xs sm:text-sm font-semibold tracking-tight select-none ${
-                  lowerIsLight ? "text-neutral-950/80" : "text-white/80"
-                }`}
-              >
-                H: {targetColor.h}° &nbsp; S: {targetColor.s}% &nbsp; B: {targetColor.b}%
-              </div>
-            </div>
-          </div>
-
-          {/* Action Button: Next Round vs View Final Results */}
-          <div className="w-full flex justify-center pt-2">
-            {currentRound < TOTAL_ROUNDS ? (
-              <button
-                type="button"
-                onClick={handleNextRound}
-                className="inline-flex items-center justify-center gap-2 px-8 py-3 rounded-xl bg-primary text-primary-foreground font-semibold text-sm hover:brightness-110 active:scale-[0.96] transition-all duration-100 will-change-transform transform-gpu cursor-pointer shadow-lg shadow-primary/20"
-              >
-                <span>Next Round ({currentRound + 1}/{TOTAL_ROUNDS})</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleViewFinalResults}
-                className="inline-flex items-center justify-center gap-2 px-8 py-3 rounded-xl bg-primary text-primary-foreground font-semibold text-sm hover:brightness-110 active:scale-[0.96] transition-all duration-100 will-change-transform transform-gpu cursor-pointer shadow-lg shadow-primary/25"
-              >
-                <Trophy className="w-4 h-4 text-amber-300" />
-                <span>View Final Results</span>
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ─────────────────────────────────────────────────────────────
-          PHASE 4: FINAL MATCH SUMMARY (After Round 5)
-      ───────────────────────────────────────────────────────────── */}
-      {phase === "MATCH_SUMMARY" && (
-        <motion.div
-          initial={{ opacity: 0, y: 15 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, ease: "easeOut" }}
-          className="w-full max-w-xl flex flex-col items-center gap-6 py-2"
-        >
-          {/* Header Card with Total Score & Submission Status */}
-          <div className="w-full rounded-3xl border border-border/80 bg-card/90 backdrop-blur-xl p-6 sm:p-8 flex flex-col items-center text-center shadow-2xl relative overflow-hidden">
-            {/* Subtle radial ambient highlight */}
-            <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(59,130,246,0.12),transparent_70%)] pointer-events-none" />
-
-            {/* Submission Status Badge */}
-            <div className="mb-4">
-              {submissionState.isSubmitting && (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-medium uppercase tracking-wider bg-primary/10 text-primary border border-primary/25">
-                  <span className="w-2 h-2 rounded-full bg-primary animate-ping" />
-                  Saving Match Score...
-                </span>
-              )}
-
-              {!submissionState.isSubmitting &&
-                submissionState.isSubmitted &&
-                submissionState.isPersonalBest && (
-                  <motion.span
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-mono font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shadow-xs"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                    New Personal Best!
-                  </motion.span>
-                )}
-
-              {!submissionState.isSubmitting &&
-                submissionState.isSubmitted &&
-                !submissionState.isPersonalBest && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-medium uppercase tracking-wider bg-secondary/90 text-muted-foreground border border-border/70">
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    {submissionState.isOffline ? "Saved Locally" : "Score Recorded"}
-                  </span>
-                )}
-
-              {!submissionState.isSubmitting &&
-                !submissionState.isSubmitted &&
-                !isAuthenticated && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-medium uppercase tracking-wider bg-amber-500/10 text-amber-300 border border-amber-500/25">
-                    Guest Match
-                  </span>
-                )}
-
-              {submissionState.error && (
-                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-mono uppercase tracking-wider bg-red-500/15 text-red-300 border border-red-500/30">
-                  Submission Failed
-                </span>
-              )}
-            </div>
-
-            {/* Title & Subtitle */}
-            <span className="text-[11px] sm:text-xs font-mono uppercase tracking-widest text-muted-foreground font-semibold">
-              Match Complete
+        {!isPlaying && personalBest > 0 && (
+          <span className="type-caption">
+            Best <span className="readout text-foreground">{personalBest}</span>
+          </span>
+        )}
+        {isPlaying && (
+          <div className="flex items-baseline gap-6">
+            <span className={`readout text-base ${phase === "RECALL" ? "hidden sm:inline" : ""}`}>
+              <span className="sr-only">Score </span>
+              <Counter value={totalScore} /> <span className="text-muted-foreground">/ 500</span>
             </span>
-
-            {/* Cumulative Total Score */}
-            <div className="flex items-baseline justify-center gap-2 mt-2 mb-1">
-              <span className="font-mono text-6xl sm:text-7xl font-black tracking-tight text-foreground drop-shadow-sm">
-                {totalScore}
+            {phase === "RECALL" && (
+              <span
+                role="timer"
+                className={`readout-lg ${recallSeconds <= 10 ? "text-destructive" : ""}`}
+              >
+                {/* One tick per second in the last ten */}
+                <span key={recallSeconds} className={recallSeconds <= 10 ? "anim-tick" : ""}>
+                  {recallSeconds}
+                </span>
+                <span className="unit">s</span>
               </span>
-              <span className="font-mono text-xl sm:text-2xl font-bold text-muted-foreground">
-                / 500
-              </span>
-            </div>
-
-            <p className="text-xs sm:text-sm text-muted-foreground font-medium mt-1 max-w-sm">
-              5-Round Color Memory Recall Evaluation
-            </p>
-
-            {/* 3 Metric Cards Grid */}
-            <div className="w-full grid grid-cols-3 gap-2.5 sm:gap-3 mt-6">
-              {/* Card 1: Match Score */}
-              <div className="rounded-xl bg-secondary/50 border border-border/70 p-3 flex flex-col items-center text-center">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground font-medium">
-                  Total Score
-                </span>
-                <span className="font-mono text-lg sm:text-xl font-bold text-primary mt-1">
-                  {totalScore}
-                </span>
-              </div>
-
-              {/* Card 2: Average Accuracy */}
-              <div className="rounded-xl bg-secondary/50 border border-border/70 p-3 flex flex-col items-center text-center">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground font-medium">
-                  Avg Accuracy
-                </span>
-                <span className="font-mono text-lg sm:text-xl font-bold text-emerald-400 mt-1">
-                  {averageRoundAccuracy}%
-                </span>
-              </div>
-
-              {/* Card 3: Average Recall Time */}
-              <div className="rounded-xl bg-secondary/50 border border-border/70 p-3 flex flex-col items-center text-center">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground font-medium">
-                  Avg Recall
-                </span>
-                <span className="font-mono text-lg sm:text-xl font-bold text-cyan-400 mt-1">
-                  {averageRecallTime}s
-                </span>
-              </div>
-            </div>
+            )}
           </div>
+        )}
+        <span role="status" className="sr-only">
+          {phase === "RECALL" && recallSeconds <= 10 ? "10 seconds left" : ""}
+        </span>
+      </div>
 
-          {/* Unauthenticated / Guest Leaderboard Guard Banner */}
-          {!isAuthenticated && !submissionState.isSubmitted && (
-            <div className="w-full relative overflow-hidden rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 sm:p-5 backdrop-blur-xl shadow-lg flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5 text-center sm:text-left">
-                <div className="p-2.5 rounded-xl bg-amber-400/20 border border-amber-400/30 text-amber-300 shrink-0">
-                  <Trophy className="w-5 h-5 drop-shadow-[0_0_8px_rgba(251,191,36,0.6)]" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-foreground">
-                    Sign in to save your score and join the global leaderboard.
-                  </p>
-                  <p className="text-xs text-muted-foreground font-mono mt-0.5">
-                    Your score of {totalScore}/500 will be automatically submitted once signed in.
-                  </p>
-                </div>
-              </div>
+      {phase === "IDLE" && <div className={`${SURFACE} rounded-lg bg-well`} />}
+
+      <Dialog
+        open={phase === "IDLE"}
+        onClose={() => onBackToHome?.()}
+        labelledBy="not-color-blind-modal-title"
+        className="w-[min(100vw-32px,420px)]"
+      >
+        {/* Two near-matching halves slide together: the whole game in one picture */}
+        <div className="h-32 shrink-0 grid grid-cols-2 overflow-hidden" aria-hidden="true">
+          <div className="anim-slide-l" style={{ background: hsbToCss({ h: 214, s: 78, b: 92 }), animationDelay: "120ms" }} />
+          <div className="anim-slide-r" style={{ background: hsbToCss({ h: 222, s: 66, b: 86 }), animationDelay: "120ms" }} />
+        </div>
+        <div className="p-6">
+          <div className="flex items-start justify-between gap-4">
+            <h2 id="not-color-blind-modal-title" className="type-title">
+              Not Color Blind
+            </h2>
+            {onBackToHome && (
               <button
                 type="button"
-                onClick={openLogin}
-                className="shrink-0 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold text-xs shadow-lg shadow-amber-400/25 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+                onClick={onBackToHome}
+                aria-label="Back to all games"
+                className="btn btn-ghost btn-icon -mt-2 -mr-2"
               >
-                <LogIn className="w-4 h-4" />
-                <span>Sign In to Submit</span>
-              </button>
-            </div>
-          )}
-
-          {/* 5-Round Breakdown List */}
-          <div className="w-full flex flex-col gap-2.5">
-            <div className="flex items-center justify-between px-2 text-xs font-mono uppercase tracking-wider text-muted-foreground font-semibold">
-              <span>Round Breakdown</span>
-              <span>5 Rounds</span>
-            </div>
-
-            <div className="w-full rounded-2xl border border-border/70 bg-card/70 backdrop-blur-md overflow-hidden divide-y divide-border/40 shadow-lg">
-              {rounds.map((r) => {
-                const scoreColor =
-                  r.score >= 90
-                    ? "text-emerald-400"
-                    : r.score >= 75
-                    ? "text-cyan-400"
-                    : r.score >= 60
-                    ? "text-amber-400"
-                    : "text-muted-foreground";
-
-                return (
-                  <div
-                    key={r.round}
-                    className="flex items-center justify-between px-4 py-3 hover:bg-secondary/30 transition-colors gap-3"
-                  >
-                    {/* Left: Round Number + Dual Swatch */}
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-7 h-7 rounded-lg bg-secondary text-muted-foreground font-mono font-bold text-xs flex items-center justify-center shrink-0 border border-border/70">
-                        {r.round}
-                      </div>
-
-                      {/* Split Color Swatch (Top: Predicted, Bottom: Target) */}
-                      <div className="w-9 h-9 rounded-lg overflow-hidden border border-border/80 shrink-0 flex flex-col shadow-xs">
-                        <div
-                          className="flex-1 w-full"
-                          style={{ backgroundColor: hsbToCss(r.predictedHsb) }}
-                          title={`Predicted: ${hsbToHex(r.predictedHsb)}`}
-                        />
-                        <div
-                          className="flex-1 w-full border-t border-black/20"
-                          style={{ backgroundColor: hsbToCss(r.targetHsb) }}
-                          title={`Target: ${hsbToHex(r.targetHsb)}`}
-                        />
-                      </div>
-
-                      {/* Hex Comparison */}
-                      <div className="flex flex-col text-xs font-mono min-w-0 truncate">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-semibold text-foreground truncate">
-                            {hsbToHex(r.predictedHsb)}
-                          </span>
-                          <span className="text-[10px] text-muted-foreground">vs</span>
-                          <span className="text-muted-foreground/80 truncate">
-                            {hsbToHex(r.targetHsb)}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1 text-[10px] text-muted-foreground/70 mt-0.5">
-                          <Clock className="w-2.5 h-2.5 opacity-70" />
-                          <span>{r.timeTakenSeconds.toFixed(2)}s recall</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Right: Round Score */}
-                    <div className="text-right shrink-0">
-                      <span className={`font-mono text-base font-extrabold ${scoreColor}`}>
-                        {r.score}
-                      </span>
-                      <span className="text-[10px] font-mono text-muted-foreground ml-1">
-                        / 100
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Action CTAs */}
-          <div className="flex items-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={handlePlayAgain}
-              className="inline-flex items-center justify-center gap-2 px-8 py-3 rounded-xl bg-primary text-primary-foreground font-semibold text-sm hover:brightness-110 active:scale-[0.96] transition-all duration-100 will-change-transform transform-gpu cursor-pointer shadow-lg shadow-primary/20"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>Play Again</span>
-            </button>
-
-            {onOpenLeaderboard && (
-              <button
-                type="button"
-                onClick={onOpenLeaderboard}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-secondary/80 hover:bg-secondary text-foreground font-semibold text-sm border border-border active:scale-[0.96] transition-all duration-100 will-change-transform transform-gpu cursor-pointer"
-              >
-                <Trophy className="w-4 h-4 text-amber-400" />
-                <span>Leaderboard</span>
+                <X />
               </button>
             )}
           </div>
-        </motion.div>
+          <p className="type-body mt-3 mb-6">
+            Memorize a color in 5 seconds, then rebuild it with three sliders.
+          </p>
+          <button
+            type="button"
+            onClick={handleStartGame}
+            data-autofocus
+            className="btn btn-primary btn-lg w-full"
+          >
+            Play
+          </button>
+        </div>
+      </Dialog>
+
+      {phase === "MEMORIZE" && targetColor && (
+        <div
+          className={`${SURFACE} relative rounded-lg p-4 sm:p-6 flex flex-col justify-between select-none ${inkOn(targetColor)}`}
+          style={{ backgroundColor: hsbToCss(targetColor) }}
+        >
+          <div className="text-right">
+            <p className="score-xl tabular-nums" role="timer">
+              {sec}.{msStr}
+            </p>
+            <p className="type-ui mt-1">seconds left</p>
+          </div>
+          {/* Drains with the countdown; nothing else touches the swatch */}
+          <span
+            aria-hidden="true"
+            className="absolute left-0 bottom-0 h-2 bg-current"
+            style={{ width: `${(memorizeRemainingMs / MEMORIZE_DURATION_MS) * 100}%` }}
+          />
+        </div>
       )}
+
+      {phase === "RECALL" && (
+        <>
+          <div className={`${SURFACE} flex gap-4 sm:gap-8`}>
+            <div className="flex gap-2 shrink-0">
+              <SliderColumn letter="H">
+                <VerticalSlider
+                  value={prediction.h}
+                  min={0}
+                  max={360}
+                  gradient={hueGradient}
+                  onChange={(h) => setPrediction((prev) => ({ ...prev, h }))}
+                  ariaLabel="Hue"
+                  ariaValueText={`${prediction.h} degrees`}
+                />
+              </SliderColumn>
+              <SliderColumn letter="S">
+                <VerticalSlider
+                  value={prediction.s}
+                  min={0}
+                  max={100}
+                  gradient={satGradient}
+                  onChange={(s) => setPrediction((prev) => ({ ...prev, s }))}
+                  ariaLabel="Saturation"
+                  ariaValueText={`${prediction.s} percent`}
+                />
+              </SliderColumn>
+              <SliderColumn letter="B">
+                <VerticalSlider
+                  value={prediction.b}
+                  min={0}
+                  max={100}
+                  gradient={briGradient}
+                  onChange={(b) => setPrediction((prev) => ({ ...prev, b }))}
+                  ariaLabel="Brightness"
+                  ariaValueText={`${prediction.b} percent`}
+                />
+              </SliderColumn>
+            </div>
+            {/* No numbers before Lock in: they could be memorised and dialled back */}
+            <div className="flex-1 min-w-0 rounded-lg" style={{ backgroundColor: hsbToCss(prediction) }} />
+          </div>
+          <div className="mt-3 flex flex-col sm:items-end">
+            <button type="button" onClick={handleLockIn} className="btn btn-primary btn-lg">
+              Lock in
+            </button>
+          </div>
+        </>
+      )}
+
+      {(phase === "ROUND_RESULT" || phase === "RESULT") && roundResult && targetColor && (
+        <RoundReveal
+          key={rounds.length}
+          yours={prediction}
+          original={targetColor}
+          score={roundResult.score}
+          seconds={timeTakenSeconds}
+          last={currentRound >= TOTAL_ROUNDS}
+          onNext={currentRound < TOTAL_ROUNDS ? handleNextRound : handleViewFinalResults}
+        />
+      )}
+
+      {phase === "MATCH_SUMMARY" && (
+        <MatchStage
+          title={totalScore >= 450 ? "Perfect eye" : totalScore >= 350 ? "Sharp memory" : totalScore >= 250 ? "Good recall" : "Keep looking"}
+          description="Total score"
+          bars={rounds.map((r) => ({ fill: r.score / 100, label: String(r.score) }))}
+          personalBest={isPersonalBest}
+          celebrate={totalScore >= 450 || isPersonalBest}
+          value={totalScore}
+          max={500}
+          unit="/ 500"
+          metrics={[
+            { label: "Average accuracy", value: String(averageRoundAccuracy), unit: "%" },
+            { label: "Average recall time", value: String(averageRecallTime), unit: "s" },
+          ]}
+          status={status}
+          guestPrompt={
+            !isAuthenticated &&
+            !isSubmitted && (
+              <GuestPrompt
+                text="Sign in to save this score to the leaderboard."
+                onSignIn={openLogin}
+              />
+            )
+          }
+          onPlayAgain={handlePlayAgain}
+          onLeaderboard={onOpenLeaderboard}
+        >
+          <ol>
+            {rounds.map((r) => (
+              <li key={r.round} className="flex items-center gap-4 min-h-14 py-2 border-b">
+                <span className="readout text-sm text-muted-foreground w-3">{r.round}</span>
+                <span className="w-12 h-8 rounded-sm overflow-hidden flex shrink-0" aria-hidden="true">
+                  <span className="flex-1" style={{ backgroundColor: hsbToCss(r.predictedHsb) }} />
+                  <span className="flex-1" style={{ backgroundColor: hsbToCss(r.targetHsb) }} />
+                </span>
+                <span className="readout text-sm flex flex-wrap gap-x-2">
+                  <span>
+                    <span className="sr-only">Yours </span>
+                    {hsbToHex(r.predictedHsb)}
+                  </span>
+                  <span className="text-muted-foreground">
+                    <span className="font-sans">vs</span> {hsbToHex(r.targetHsb)}
+                  </span>
+                </span>
+                <span className="readout text-sm text-soft ml-auto">
+                  {r.timeTakenSeconds.toFixed(2)}
+                  <span className="unit">s</span>
+                </span>
+                <span className="readout text-base w-10 text-right">{r.score}</span>
+              </li>
+            ))}
+          </ol>
+        </MatchStage>
+      )}
+    </div>
+  );
+}
+
+/** Full black or full white: one of the two always clears 4.5:1 on a swatch. */
+const inkOn = (hsb: ColorHSB) => (isLightColor(hsb) ? "text-black" : "text-white");
+
+function ColorValues({ hsb }: { hsb: ColorHSB }) {
+  return (
+    <p className="readout text-base flex flex-wrap gap-x-4">
+      <span className="basis-full sm:basis-auto">{hsbToHex(hsb)}</span>
+      <span>H {hsb.h}°</span>
+      <span>S {hsb.s}%</span>
+      <span>B {hsb.b}%</span>
+    </p>
+  );
+}
+
+function ResultSwatch({ label, hsb }: { label: string; hsb: ColorHSB }) {
+  return (
+    <div
+      className={`flex-1 min-w-0 p-4 sm:p-6 flex flex-col justify-between select-none ${inkOn(hsb)}`}
+      style={{ backgroundColor: hsbToCss(hsb) }}
+    >
+      <p className="type-heading">{label}</p>
+      <ColorValues hsb={hsb} />
+    </div>
+  );
+}
+
+const CHANNELS = [
+  { key: "h", label: "Hue", max: 360, unit: "°" },
+  { key: "s", label: "Saturation", max: 100, unit: "%" },
+  { key: "b", label: "Brightness", max: 100, unit: "%" },
+] as const;
+
+function RoundReveal({
+  yours,
+  original,
+  score,
+  seconds,
+  last,
+  onNext,
+}: {
+  yours: ColorHSB;
+  original: ColorHSB;
+  score: number;
+  seconds: number;
+  last: boolean;
+  onNext: () => void;
+}) {
+  // 1: score and time, 2: channel rows, 3: the true markers travel, 4: verdict
+  const { stage, skipped } = useSequence([420, 620, 900, 1400]);
+  const shown = (n: number) => `reveal ${stage >= n ? "in" : ""}`;
+  const verdict = score >= 90 ? "Dead on" : score >= 70 ? "Close" : score >= 40 ? "Not far" : "Way off";
+  const nextRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    nextRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <div className={skipped ? "seq-skip" : ""}>
+      {/* The two colours slide in and meet on a hard seam, where the eye compares best */}
+      <div className="h-[clamp(160px,32svh,380px)] rounded-lg overflow-hidden grid grid-cols-2">
+        <div className="anim-slide-l flex">
+          <ResultSwatch label="Yours" hsb={yours} />
+        </div>
+        <div className="anim-slide-r flex">
+          <ResultSwatch label="Original" hsb={original} />
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-[auto_1fr] lg:gap-10">
+        <div className={shown(1)}>
+          <p className={`score-xl !text-[64px] lg:!text-[88px] ${stage === 4 ? "anim-land" : ""}`}>
+            {stage >= 1 ? <Counter value={score} skip={skipped} /> : <span aria-hidden="true">0</span>}
+            <span className="unit text-base">/ 100</span>
+          </p>
+          <p className={`type-title min-h-[1.1em] ${shown(4)}`}>{verdict}</p>
+          <p className="type-caption mt-1">
+            Recall time <span className="value text-foreground">{seconds} s</span>
+          </p>
+        </div>
+        <dl className="flex flex-col gap-3 self-center">
+          {CHANNELS.map((c, i) => (
+            <div
+              key={c.key}
+              className={`grid grid-cols-[5.5rem_1fr_5.5rem] items-center gap-3 ${shown(2)}`}
+              style={{ transitionDelay: skipped ? "0ms" : `${i * 90}ms` }}
+            >
+              <dt className="type-caption">{c.label}</dt>
+              <dd className="relative h-3 bg-secondary rounded-sm" aria-hidden="true">
+                <span
+                  className="absolute -inset-y-1 w-1 -ml-0.5 border border-dashed border-foreground"
+                  style={{ left: `${(yours[c.key] / c.max) * 100}%` }}
+                />
+                <span
+                  className="absolute -inset-y-1.5 w-1.5 -ml-[3px] bg-foreground transition-[left] duration-500 ease-out"
+                  style={{ left: `${((stage >= 3 ? original : yours)[c.key] / c.max) * 100}%` }}
+                />
+              </dd>
+              <dd className="value text-sm whitespace-nowrap text-right">
+                <span className="sr-only">yours </span>
+                <span className="text-muted-foreground">{yours[c.key]}</span>
+                <span className="sr-only">, original </span> {original[c.key]}
+                {c.unit}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+
+      <div className="mt-4 flex flex-col sm:items-end">
+        <button ref={nextRef} type="button" onClick={onNext} className="btn btn-primary btn-lg">
+          {last ? "See results" : "Next round"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SliderColumn({ letter, children }: { letter: string; children: ReactNode }) {
+  return (
+    <div className="h-full flex flex-col gap-1">
+      <div className="flex-1 min-h-0">{children}</div>
+      <span className="type-caption text-center" aria-hidden="true">
+        {letter}
+      </span>
     </div>
   );
 }

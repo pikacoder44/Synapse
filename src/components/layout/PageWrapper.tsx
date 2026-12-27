@@ -1,20 +1,15 @@
-import React from "react";
+import type { ReactNode } from "react";
 import { motion } from "motion/react";
+import { prefersReducedMotion } from "@/motion/reducedMotion";
 
-export function PageWrapper({
-  children,
-  className = "",
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
+/** Opacity only: a transform here would become the containing block of fixed children. */
+export function PageWrapper({ children }: { children: ReactNode }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 12, scale: 0.99 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -12, scale: 0.99 }}
-      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-      className={`w-full flex-1 flex flex-col transform-gpu will-change-[transform,opacity] ${className}`}
+      initial={prefersReducedMotion() ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.15 }}
+      className="w-full flex-1 flex flex-col"
     >
       {children}
     </motion.div>

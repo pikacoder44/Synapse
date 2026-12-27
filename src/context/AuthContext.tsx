@@ -6,11 +6,47 @@ import {
   googleLogin,
   githubLogin,
   getMe,
+  logoutUser,
+  upgradeSession,
   updateUserProfile,
   AuthApiError,
 } from "../lib/authApi";
 
-const TOKEN_KEY = "scaleguess_auth_token";
+import { UNAUTHORIZED_EVENT } from "../lib/apiConfig";
+
+/** Earlier versions kept the token here. It is exchanged for the cookie once, then removed. */
+const LEGACY_TOKEN_KEY = "scaleguess_auth_token";
+/** Remembers only that a session cookie was set, so guests make no request on load. */
+const SIGNED_IN_KEY = "synapse_signed_in";
+/** The token itself is in an HttpOnly cookie that scripts cannot read. */
+const cookieSession = (u: User) => `cookie:${u.id}`;
+
+let upgrading: Promise<User> | null = null;
+/**
+ * One exchange per page load. If another tab got there first the old token is already retired,
+ * and the cookie it set answers instead.
+ */
+const moveToCookie = (legacy: string) =>
+  (upgrading ??= upgradeSession(legacy).catch((err) => {
+    if (err instanceof AuthApiError && err.status === 401) return getMe();
+    throw err;
+  }));
+
+const stored = (key: string) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const store = (key: string, value: string | null) => {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // Storage blocked: the cookie still keeps the session
+  }
+};
 
 interface AuthContextType {
   user: User | null;
@@ -38,19 +74,14 @@ interface AuthContextType {
     profilePicture?: string | null;
   }) => Promise<boolean>;
   logout: () => void;
+  signOutFailed: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(TOKEN_KEY);
-    } catch {
-      return null;
-    }
-  });
+  const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,42 +98,51 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const clearError = useCallback(() => setError(null), []);
 
-  const persistSession = useCallback((newToken: string, newUser: User) => {
-    try {
-      localStorage.setItem(TOKEN_KEY, newToken);
-    } catch {
-      // ignore storage quota error
-    }
-    setToken(newToken);
+  const persistSession = useCallback((newUser: User) => {
+    store(SIGNED_IN_KEY, "1");
+    setToken(cookieSession(newUser));
     setUser(newUser);
     setError(null);
     closeAuth();
   }, [closeAuth]);
 
-  // On mount: restore session if token exists
+  const clearSession = useCallback(() => {
+    store(SIGNED_IN_KEY, null);
+    store(LEGACY_TOKEN_KEY, null);
+    setToken(null);
+    setUser(null);
+  }, []);
+
+  // The server said the session ended
+  useEffect(() => {
+    window.addEventListener(UNAUTHORIZED_EVENT, clearSession);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, clearSession);
+  }, [clearSession]);
+
+  // On mount: restore the session
   useEffect(() => {
     let isMounted = true;
 
     async function restoreSession() {
-      const storedToken = localStorage.getItem(TOKEN_KEY);
-      if (!storedToken) {
-        if (isMounted) setIsLoading(false);
-        return;
-      }
-
+      const legacy = stored(LEGACY_TOKEN_KEY);
+      const hasCookie = stored(SIGNED_IN_KEY) !== null;
+      // A cookie may exist even when storage is empty, but then there is nothing to lose by asking once
       try {
-        const currentUser = await getMe(storedToken);
-        if (isMounted) {
-          setUser(currentUser);
-          setToken(storedToken);
+        if (legacy) {
+          const currentUser = await moveToCookie(legacy);
+          store(LEGACY_TOKEN_KEY, null);
+          if (isMounted) persistSession(currentUser);
+        } else if (hasCookie) {
+          const currentUser = await getMe();
+          if (isMounted) {
+            setUser(currentUser);
+            setToken(cookieSession(currentUser));
+          }
         }
       } catch (err) {
-        console.warn("Session restore failed or expired:", err);
-        localStorage.removeItem(TOKEN_KEY);
-        if (isMounted) {
-          setUser(null);
-          setToken(null);
-        }
+        // Only a refusal ends the session; a network or server fault is retried on the next load
+        if (err instanceof AuthApiError && err.status === 401) clearSession();
+        console.warn("Session restore failed:", err);
       } finally {
         if (isMounted) {
           setIsLoading(false);
@@ -116,10 +156,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const urlParams = new URLSearchParams(window.location.search);
       const githubCode = urlParams.get("code");
-      if (githubCode) {
+      // Only a sign-in this browser started: a code from someone else's link is ignored
+      const expected = sessionStorage.getItem("synapse_oauth_state");
+      if (githubCode && expected && urlParams.get("state") === expected) {
+        sessionStorage.removeItem("synapse_oauth_state");
         githubLogin({ code: githubCode })
           .then((res) => {
-            persistSession(res.token, res.user);
+            persistSession(res.user);
             const cleanUrl = window.location.pathname + window.location.hash;
             window.history.replaceState(null, "", cleanUrl);
           })
@@ -134,7 +177,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       isMounted = false;
     };
-  }, [persistSession]);
+  }, [persistSession, clearSession]);
 
   // Listen for hash-based navigation (#login or #register)
   useEffect(() => {
@@ -170,7 +213,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setError(null);
     try {
       const res = await loginUser({ username, password });
-      persistSession(res.token, res.user);
+      persistSession(res.user);
       return true;
     } catch (err: unknown) {
       const message = err instanceof AuthApiError ? err.message : "Failed to log in. Please try again.";
@@ -186,7 +229,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setError(null);
     try {
       const res = await registerUser({ username, password });
-      persistSession(res.token, res.user);
+      persistSession(res.user);
       return true;
     } catch (err: unknown) {
       const message = err instanceof AuthApiError ? err.message : "Failed to register. Please try again.";
@@ -205,7 +248,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new AuthApiError("No Google authentication credentials provided.");
       }
       const res = await googleLogin(payload);
-      persistSession(res.token, res.user);
+      persistSession(res.user);
       return true;
     } catch (err: unknown) {
       const message = err instanceof AuthApiError ? err.message : "Google authentication failed. Please try again.";
@@ -221,7 +264,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setError(null);
     try {
       const res = await githubLogin(payload ?? {});
-      persistSession(res.token, res.user);
+      persistSession(res.user);
       return true;
     } catch (err: unknown) {
       const message =
@@ -251,13 +294,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!token) return false;
     setIsSubmitting(true);
     setError(null);
+    // Show the new name and picture at once, put the old ones back if the save fails
+    const previous = user;
+    setUser((u) => u && ({ ...u, ...payload }) as typeof u);
     try {
-      const updatedUser = await updateUserProfile(token, payload);
-      setUser(updatedUser);
+      const updatedUser = await updateUserProfile(payload);
+      // A save that ends after sign-out must not bring the user back
+      setUser((u) => u && updatedUser);
       return true;
     } catch (err: unknown) {
       const message =
         err instanceof AuthApiError ? err.message : "Failed to update profile settings.";
+      setUser((u) => u && previous);
       setError(message);
       return false;
     } finally {
@@ -265,17 +313,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const logout = useCallback(() => {
+  const [signOutFailed, setSignOutFailed] = useState(false);
+  const logout = useCallback(async () => {
+    setSignOutFailed(false);
     try {
-      localStorage.removeItem(TOKEN_KEY);
-    } catch {
-      // ignore
+      await logoutUser();
+    } catch (err: unknown) {
+      // The cookie is still valid, so do not claim to be signed out (shared computers)
+      console.warn("Sign out did not reach the server:", err);
+      setSignOutFailed(true);
+      return;
     }
-    setToken(null);
-    setUser(null);
+    clearSession();
     setError(null);
     setIsProfileOpen(false);
-  }, []);
+  }, [clearSession]);
 
   return (
     <AuthContext.Provider
@@ -301,6 +353,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginWithGitHub,
         updateProfile,
         logout,
+        signOutFailed,
       }}
     >
       {children}

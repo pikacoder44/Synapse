@@ -147,7 +147,7 @@ const ProfileSettingsModalContent: React.FC<{ onClose: () => void }> = ({ onClos
   useEffect(() => {
     if (!token && !user) return;
     if (token) {
-      getMyScores(token)
+      getMyScores()
         .then((d) => {
           setRecentGames(d.recentGames);
           setStats(d.stats);

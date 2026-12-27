@@ -102,29 +102,4 @@ export async function fetchPuzzleItems(category?: ItemCategory): Promise<PuzzleI
   return [];
 }
 
-/**
- * Trigger database seeding/sync from the frontend admin/diagnostic console.
- */
-export async function seedPuzzlesToDatabase(): Promise<{
-  success: boolean;
-  itemsCount: number;
-  puzzlesCount: number;
-}> {
-  const res = await fetch(`${API_BASE}/api/puzzles/seed`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-  });
-
-  if (!res.ok) {
-    const err = (await res.json().catch(() => ({}))) as any;
-    throw new Error(err.error || "Failed to seed puzzles into database.");
-  }
-
-  return res.json() as Promise<{
-    success: boolean;
-    itemsCount: number;
-    puzzlesCount: number;
-  }>;
-}
-
 export { PUZZLES };

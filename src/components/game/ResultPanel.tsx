@@ -1,16 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ArrowRight,
-  Percent,
-  CloudCheck,
-  Trophy,
-  RotateCcw,
-  Sparkles,
-  LogIn,
-} from "lucide-react";
+import { MatchStage } from "@/components/result/MatchStage";
+import { Celebration } from "@/components/result/Celebration";
+import { Counter } from "@/motion/Counter";
+import { useSequence } from "@/motion/useSequence";
+import { GuestPrompt } from "./GuestPrompt";
 import { formatMeasurement } from "@/game/scoring";
 import { useAuth } from "@/context/AuthContext";
-import { submitScore } from "@/lib/scoreApi";
+import { getMyScores, submitScore } from "@/lib/scoreApi";
+import { newSubmissionId } from "@/lib/apiConfig";
 import type { GameState } from "@/game/useGame";
 
 export interface ResultPanelProps {
@@ -20,36 +17,18 @@ export interface ResultPanelProps {
   onNavigateLeaderboard?: () => void;
 }
 
-function useCountUp(target: number, duration = 800) {
-  const [value, setValue] = useState(0);
-
-  useEffect(() => {
-    if (target === 0) return;
-    let startTime: number | null = null;
-    let rafId: number;
-
-    const tick = (timestamp: number) => {
-      if (!startTime) startTime = timestamp;
-      const elapsed = timestamp - startTime;
-      const progress = Math.min(elapsed / duration, 1);
-      // Ease-out cubic
-      const eased = 1 - Math.pow(1 - progress, 3);
-      setValue(Math.round(eased * target));
-      if (progress < 1) rafId = requestAnimationFrame(tick);
-    };
-
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [target, duration]);
-
-  return target === 0 ? 0 : value;
+function getVerdict(score: number): string {
+  if (score >= 90) return "Dead on";
+  if (score >= 70) return "Close";
+  if (score >= 40) return "Not far";
+  return "Way off";
 }
 
-function getRatingTier(score: number): { label: string; color: string } {
-  if (score >= 450) return { label: "Flawless Precision", color: "text-amber-400 border-amber-400/30 bg-amber-400/10" };
-  if (score >= 375) return { label: "Master Estimator", color: "text-emerald-400 border-emerald-400/30 bg-emerald-400/10" };
-  if (score >= 275) return { label: "Sharp Spatial Sense", color: "text-primary border-primary/30 bg-primary/10" };
-  return { label: "Spatial Trainee", color: "text-muted-foreground border-border bg-secondary" };
+function getRatingTier(score: number): string {
+  if (score >= 450) return "Flawless Precision";
+  if (score >= 375) return "Master Estimator";
+  if (score >= 275) return "Sharp Spatial Sense";
+  return "Spatial Trainee";
 }
 
 export function ResultPanel({
@@ -61,10 +40,15 @@ export function ResultPanel({
   const primaryBtnRef = useRef<HTMLButtonElement>(null);
   const { token, isAuthenticated, openLogin } = useAuth();
   const submittedSessionRef = useRef<boolean>(false);
+  // The panel unmounts between matches, so this is one id per match
+  const submissionIdRef = useRef(newSubmissionId());
   const [saved, setSaved] = useState(false);
+  const [personalBest, setPersonalBest] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitFailed, setSubmitFailed] = useState(false);
 
   const isFinalRound = state.phase === "FINISHED";
+  const isLastRound = state.rounds.length >= state.totalRounds;
   const currentRoundScore =
     state.roundScores[state.roundScores.length - 1] ?? 0;
   const currentRoundError =
@@ -73,13 +57,10 @@ export function ResultPanel({
   const guess = state.finalGuessScale ?? state.guessScale;
   const correct = state.puzzle.target.actualMeasurement;
 
-  const animatedRoundScore = useCountUp(currentRoundScore);
-  const animatedFinalScore = useCountUp(state.totalScore, 1000);
-
-  // Submit final cumulative score on completion of Round 5 only if authenticated.
+  // Submit at the last Lock in, so leaving on the last result loses nothing. Only if authenticated.
   // If unauthenticated guest logs in afterwards, this effect auto-submits their score.
   useEffect(() => {
-    if (!isFinalRound || submittedSessionRef.current) return;
+    if (!isLastRound || submittedSessionRef.current) return;
     if (!token || !isAuthenticated) {
       // Unauthenticated guest: skip calling submitScore API
       return;
@@ -87,40 +68,44 @@ export function ResultPanel({
 
     submittedSessionRef.current = true;
     setIsSubmitting(true);
+    setSubmitFailed(false);
 
     // Build the rounds payload that the server uses to recalculate scores
     const roundsPayload = state.rounds.map((r, i) => ({
       // Required fields for server-side score recalculation
+      targetId: r.puzzle.target.id,
       guess: r.guessScale,
-      correct: r.actualMeasurement,
       elapsedMs: r.elapsedMs ?? state.roundElapsedMs?.[i] ?? 0,
       // Metadata carried through for storage / future analytics
       round: r.round,
-      puzzleId: r.puzzle.id,
-      referenceName: r.puzzle.reference.name,
-      targetName: r.puzzle.target.name,
     }));
 
-    submitScore(token, {
-      mode: "classic",
-      rounds: roundsPayload,
-    })
+    getMyScores()
+      .then((d) => d.stats.bestScore ?? 0)
+      .catch(() => null)
+      .then(async (before) => {
+        await submitScore({ mode: "classic", submissionId: submissionIdRef.current, rounds: roundsPayload });
+        setPersonalBest(before !== null && state.totalScore > before);
+      })
       .then(() => setSaved(true))
       .catch((err) => {
         submittedSessionRef.current = false;
+        setSubmitFailed(true);
         console.error("Failed to submit classic game score:", err);
       })
       .finally(() => {
         setIsSubmitting(false);
       });
-  }, [token, isAuthenticated, isFinalRound, state.rounds, state.roundElapsedMs]);
+  }, [token, isAuthenticated, isLastRound, state.rounds, state.roundElapsedMs, state.totalScore]);
 
-  // Focus progression button without scrolling the page
+  // Focus the way on. MatchStage does its own scrolling.
   useEffect(() => {
     primaryBtnRef.current?.focus({ preventScroll: true });
   }, [isFinalRound]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // Buttons and links act on Enter and Space themselves
+    if ((e.target as HTMLElement).closest("button, a, input")) return;
     if (e.key === "Enter" || e.key === " ") {
       if (!isFinalRound && onNextRound) {
         e.preventDefault();
@@ -133,308 +118,192 @@ export function ResultPanel({
   };
 
   if (isFinalRound) {
-    const tier = getRatingTier(state.totalScore);
     const overallAccuracy = Math.max(0, 100 - state.averageError);
+    const status = isSubmitting
+      ? { text: "Saving score" }
+      : saved
+        ? { text: personalBest ? "New personal best. Score saved" : "Score saved" }
+        : submitFailed
+          ? { text: "Score not saved. Check your connection.", isError: true }
+          : null;
 
     return (
-      <div
-        className="flex flex-col gap-4 animate-in fade-in slide-in-from-bottom-2 duration-300"
-        onKeyDown={handleKeyDown}
-        tabIndex={-1}
-      >
-        <section
-          className="result-panel relative overflow-hidden flex flex-col gap-5 p-5 sm:p-6 bg-card/90 border border-primary/30 rounded-2xl shadow-xl shadow-black/30 backdrop-blur-md"
-          aria-live="polite"
-          aria-label="Final Game Result"
+      <div className="mt-6" onKeyDown={handleKeyDown} tabIndex={-1}>
+        <MatchStage
+          title={getRatingTier(state.totalScore)}
+          value={state.totalScore}
+          bars={state.rounds.map((r) => ({ fill: r.score / 100, label: String(r.score) }))}
+          personalBest={personalBest}
+          celebrate={state.totalScore >= 450 || personalBest}
+          max={500}
+          unit="/ 500"
+          metrics={[
+            { label: "Average error", value: state.averageError.toFixed(1), unit: "%" },
+            { label: "Accuracy", value: overallAccuracy.toFixed(1), unit: "%" },
+          ]}
+          status={status}
+          guestPrompt={
+            !isAuthenticated &&
+            !saved && (
+              <GuestPrompt
+                text="Sign in to save this score to the leaderboard."
+                onSignIn={openLogin}
+              />
+            )
+          }
+          playAgainRef={primaryBtnRef}
+          onPlayAgain={onPlayAgain}
+          onLeaderboard={onNavigateLeaderboard}
         >
-          {/* Decorative ambient background glows */}
-          <div className="absolute -top-16 -right-16 w-48 h-48 bg-primary/20 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute -bottom-16 -left-16 w-48 h-48 bg-amber-500/15 rounded-full blur-3xl pointer-events-none" />
-
-          {/* Header banner */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border/70 relative z-10">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-amber-400/10 border border-amber-400/30 text-amber-400">
-                <Trophy className="w-6 h-6 drop-shadow-[0_0_8px_rgba(251,191,36,0.6)]" />
-              </div>
-              <div>
-                <h2 className="font-display font-extrabold text-xl text-foreground tracking-tight flex items-center gap-2">
-                  <span>5-Round Challenge Complete</span>
-                  <Sparkles className="w-4 h-4 text-amber-400 animate-pulse" />
-                </h2>
-                <p className="text-xs text-muted-foreground font-mono mt-0.5">
-                  Classic Mode · 5 Distinct Spatial Estimations
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className={`text-xs font-mono font-semibold px-3 py-1 rounded-full border ${tier.color}`}>
-                {tier.label}
-              </span>
-              {isSubmitting && (
-                <span className="inline-flex items-center gap-1.5 text-primary text-xs font-mono bg-primary/10 px-2.5 py-1 rounded-full border border-primary/20">
-                  <RotateCcw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Submitting...</span>
-                </span>
-              )}
-              {saved && (
-                <span className="inline-flex items-center gap-1 text-emerald-400 text-xs font-mono bg-emerald-400/10 px-2.5 py-1 rounded-full border border-emerald-400/20">
-                  <CloudCheck className="w-3.5 h-3.5" />
-                  <span>Saved</span>
-                </span>
-              )}
-              {!isAuthenticated && !saved && !isSubmitting && (
-                <span className="inline-flex items-center gap-1 text-amber-400 text-xs font-mono bg-amber-400/10 px-2.5 py-1 rounded-full border border-amber-400/20">
-                  <span>Guest Match</span>
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Top Score Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 relative z-10">
-            {/* Final Cumulative Score out of 500 */}
-            <div className="bg-secondary/40 border border-border/80 rounded-xl p-4 flex flex-col justify-center">
-              <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
-                Final Score
-              </span>
-              <div className="font-mono text-3xl sm:text-4xl font-extrabold text-primary flex items-baseline gap-1 mt-1">
-                <span>{animatedFinalScore}</span>
-                <span className="text-sm font-normal text-muted-foreground">/ 500</span>
-              </div>
-            </div>
-
-            {/* Overall Average Error */}
-            <div className="bg-secondary/40 border border-border/80 rounded-xl p-4 flex flex-col justify-center">
-              <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
-                Average Error
-              </span>
-              <div className="font-mono text-2xl sm:text-3xl font-bold text-foreground mt-1">
-                {`${state.averageError.toFixed(1)}%`}
-              </div>
-            </div>
-
-            {/* Overall Accuracy */}
-            <div className="bg-secondary/40 border border-border/80 rounded-xl p-4 flex flex-col justify-center">
-              <span className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
-                Overall Accuracy
-              </span>
-              <div className="font-mono text-2xl sm:text-3xl font-bold text-emerald-400 mt-1">
-                {`${overallAccuracy.toFixed(1)}%`}
-              </div>
-            </div>
-          </div>
-
-          {/* Unauthenticated / Guest Leaderboard Guard Banner */}
-          {!isAuthenticated && !saved && (
-            <div className="relative overflow-hidden rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 sm:p-5 backdrop-blur-xl shadow-lg flex flex-col sm:flex-row items-center justify-between gap-4 z-10">
-              <div className="flex items-center gap-3.5 text-center sm:text-left">
-                <div className="p-2.5 rounded-xl bg-amber-400/20 border border-amber-400/30 text-amber-300 shrink-0">
-                  <Trophy className="w-5 h-5 drop-shadow-[0_0_8px_rgba(251,191,36,0.6)]" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-foreground">
-                    Sign in to save your score and join the global leaderboard.
-                  </p>
-                  <p className="text-xs text-muted-foreground font-mono mt-0.5">
-                    Your 5-round score ({state.totalScore}/500) will be submitted automatically upon sign in.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={openLogin}
-                className="shrink-0 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold text-xs shadow-lg shadow-amber-400/25 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
-              >
-                <LogIn className="w-4 h-4" />
-                <span>Sign In to Submit</span>
-              </button>
-            </div>
-          )}
-
-          {/* Round-by-Round Breakdown */}
-          <div className="relative z-10 flex flex-col gap-2">
-            <h3 className="text-xs font-mono uppercase tracking-wider text-muted-foreground font-semibold px-1">
-              Round Breakdown
-            </h3>
-            <div className="overflow-x-auto rounded-xl border border-border/80 bg-background/50">
-              <table className="w-full text-left text-xs font-mono">
-                <thead>
-                  <tr className="border-b border-border/60 bg-secondary/50 text-muted-foreground">
-                    <th className="py-2.5 px-3 font-semibold">Round</th>
-                    <th className="py-2.5 px-3 font-semibold">Challenge</th>
-                    <th className="py-2.5 px-3 font-semibold">
-                      <span className="bg-amber-400 w-2.5 h-2.5 rounded-full inline-block mr-2 shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.6)]" aria-hidden="true" />
-                      Your Guess
-                    </th>
-                    <th className="py-2.5 px-3 font-semibold">
-                      <span className="bg-emerald-400 w-2.5 h-2.5 rounded-full inline-block mr-2 shrink-0 shadow-[0_0_8px_rgba(52,211,153,0.6)]" aria-hidden="true" />
-                      Actual
-                    </th>
-                    <th className="py-2.5 px-3 font-semibold">Off By</th>
-                    <th className="py-2.5 px-3 font-semibold text-right">Score</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/40">
-                  {state.rounds.map((r) => (
-                    <tr key={r.round} className="hover:bg-secondary/30 transition-colors">
-                      <td className="py-2.5 px-3 font-bold text-foreground">
-                        {`Round ${r.round}`}
-                      </td>
-                      <td className="py-2.5 px-3 text-muted-foreground">
-                        <span className="text-foreground font-medium">{r.puzzle.target.name}</span>
-                        <span className="text-muted-foreground/60"> vs {r.puzzle.reference.name}</span>
-                      </td>
-                      <td className="py-2.5 px-3 text-amber-400 font-medium">
-                        {formatMeasurement(r.guessScale)}
-                      </td>
-                      <td className="py-2.5 px-3 text-emerald-400 font-medium">
-                        {formatMeasurement(r.actualMeasurement)}
-                      </td>
-                      <td className="py-2.5 px-3 text-muted-foreground">
-                        {`${r.errorPercent.toFixed(1)}%`}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-extrabold text-primary">
-                        {`${r.score} / 100`}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        {/* Primary Action Buttons */}
-        <div className="flex flex-col sm:flex-row justify-between items-center gap-3 pt-1">
-          <span className="text-xs text-muted-foreground hidden sm:inline">
-            Press <kbd className="px-1.5 py-0.5 rounded bg-secondary border border-border text-foreground font-mono">Enter</kbd> to play again
-          </span>
-          <div className="flex items-center gap-3 w-full sm:w-auto">
-            {onNavigateLeaderboard && (
-              <button
-                type="button"
-                onClick={onNavigateLeaderboard}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-secondary/80 hover:bg-secondary border border-border text-xs font-mono font-semibold text-foreground hover:text-amber-300 transition-colors cursor-pointer w-full sm:w-auto"
-              >
-                <Trophy className="w-4 h-4 text-amber-400" />
-                <span>Leaderboard</span>
-              </button>
-            )}
-            {onPlayAgain && (
-              <button
-                ref={primaryBtnRef}
-                type="button"
-                onClick={() => onPlayAgain?.()}
-                className="lock-btn flex items-center justify-center gap-2 shadow-lg shadow-primary/20 cursor-pointer w-full sm:w-auto"
-                aria-label="Play another 5-round game"
-              >
-                <RotateCcw className="h-4 w-4" />
-                <span>Play Again</span>
-              </button>
-            )}
-          </div>
-        </div>
+          <table className="w-full text-left block sm:table">
+            <thead className="hidden sm:table-header-group type-caption">
+              <tr className="border-b">
+                <th className="py-2 pr-4 font-[450]">Round</th>
+                <th className="py-2 pr-4 font-[450]">Object</th>
+                <th className="py-2 pr-4 font-[450]">Your guess</th>
+                <th className="py-2 pr-4 font-[450]">Actual</th>
+                <th className="py-2 pr-4 font-[450]">Off by</th>
+                <th className="py-2 font-[450] text-right">Score</th>
+              </tr>
+            </thead>
+            <tbody className="block sm:table-row-group">
+              {state.rounds.map((r) => (
+                <tr
+                  key={r.round}
+                  className="border-b flex flex-wrap items-baseline gap-x-4 gap-y-1 max-sm:pl-7 py-3 sm:table-row"
+                >
+                  <td className="readout text-sm text-muted-foreground max-sm:w-3 max-sm:-ml-7 sm:py-3 sm:pr-4">
+                    {r.round}
+                  </td>
+                  <td className="type-ui order-1 sm:order-none flex-1 min-w-0 sm:pr-4">
+                    {r.puzzle.target.name}
+                    <span className="text-muted-foreground"> vs {r.puzzle.reference.name}</span>
+                  </td>
+                  {/* Below sm this break pushes the measurements to a second line */}
+                  <td aria-hidden="true" className="order-3 basis-full h-0 sm:hidden" />
+                  <td className="readout text-sm text-target order-4 sm:order-none sm:pr-4 whitespace-nowrap">
+                    <span className="sr-only">Your guess </span>
+                    {formatMeasurement(r.guessScale)}
+                  </td>
+                  <td className="readout text-sm text-correct order-5 sm:order-none sm:pr-4 whitespace-nowrap">
+                    <span className="sr-only">Actual </span>
+                    {formatMeasurement(r.actualMeasurement)}
+                  </td>
+                  <td className="readout text-sm text-soft order-6 sm:order-none sm:pr-4 whitespace-nowrap">
+                    {`${r.errorPercent.toFixed(1)}%`}
+                    <span className="sm:hidden font-sans ml-1">off</span>
+                  </td>
+                  <td className="readout text-base order-2 sm:order-none text-right">{r.score}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </MatchStage>
       </div>
     );
   }
 
-  // Intermediate Round Result (Rounds 1, 2, 3, 4)
+  // Round result, the last round included
+  const signed = correct > 0 ? (guess - correct) / correct : 0;
   return (
-    <div
-      className="flex flex-col gap-4 animate-in fade-in slide-in-from-bottom-2 duration-300"
+    <RoundResult
+      key={state.rounds.length}
+      score={currentRoundScore}
+      verdict={getVerdict(currentRoundScore)}
+      signed={signed}
+      guess={formatMeasurement(guess)}
+      correct={formatMeasurement(correct)}
+      error={currentRoundError}
       onKeyDown={handleKeyDown}
-      tabIndex={-1}
     >
-      <section className="result-panel relative overflow-hidden" aria-live="polite" aria-label="Round Result">
-        {/* Subtle decorative glow */}
-        <div className="absolute -top-12 -right-12 w-32 h-32 bg-primary/10 rounded-full blur-2xl pointer-events-none" />
-
-        {/* 1. Score for this round */}
-        <div className="min-w-0 flex flex-col justify-center">
-          <div className="text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 whitespace-nowrap">
-            <span>Round {state.currentRound} Score</span>
-          </div>
-          <div className="font-mono text-3xl font-extrabold text-primary flex items-baseline gap-1 mt-0.5">
-            <span>{animatedRoundScore}</span>
-            <span className="text-sm font-normal text-muted-foreground">/100</span>
-          </div>
-          <span className="text-[11px] font-mono text-muted-foreground/80 mt-1 whitespace-nowrap">
-            Total so far: <strong className="text-foreground">{state.totalScore}</strong> / 500
-          </span>
-        </div>
-
-        {/* 2. Your Answer */}
-        <Stat
-          label="Your Answer"
-          value={formatMeasurement(guess)}
-          tone="text-amber-400"
-          swatch={<span className="bg-amber-400 w-2.5 h-2.5 rounded-full inline-block mr-2 shrink-0 shadow-[0_0_8px_rgba(251,191,36,0.6)]" aria-hidden="true" />}
-        />
-
-        {/* 3. Actual */}
-        <Stat
-          label="Actual"
-          value={formatMeasurement(correct)}
-          tone="text-emerald-400"
-          swatch={<span className="bg-emerald-400 w-2.5 h-2.5 rounded-full inline-block mr-2 shrink-0 shadow-[0_0_8px_rgba(52,211,153,0.6)]" aria-hidden="true" />}
-        />
-
-        {/* 4. Off by */}
-        <div className="min-w-0 flex flex-col justify-center">
-          <div className="text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-1 whitespace-nowrap">
-            <Percent className="h-3.5 w-3.5 opacity-70" />
-            <span>Off by</span>
-          </div>
-          <div className="font-mono text-xl text-foreground font-semibold mt-1">
-            {`${currentRoundError.toFixed(1)}%`}
-          </div>
-        </div>
-      </section>
-
-      {/* Primary Action Button */}
       {onNextRound && (
-        <div className="flex justify-end items-center gap-3">
-          <span className="text-xs text-muted-foreground hidden sm:inline">
-            Press <kbd className="px-1.5 py-0.5 rounded bg-secondary border border-border text-foreground font-mono">Enter</kbd> to continue
-          </span>
-          <button
-            ref={primaryBtnRef}
-            type="button"
-            className="lock-btn flex items-center gap-2 shadow-lg shadow-primary/20 cursor-pointer"
-            onClick={() => onNextRound?.()}
-            aria-label={`Advance to round ${state.currentRound + 1}`}
-          >
-            <span>{`Next Round (${state.currentRound + 1}/${state.totalRounds})`}</span>
-            <ArrowRight className="h-4 w-4" />
-          </button>
-        </div>
+        <button
+          ref={primaryBtnRef}
+          type="button"
+          className="btn btn-primary btn-lg lock-btn shrink-0"
+          onClick={() => onNextRound?.()}
+        >
+          {isLastRound ? "See final score" : "Next round"}
+        </button>
       )}
-    </div>
+    </RoundResult>
   );
 }
 
-function Stat({
-  label,
-  value,
-  tone,
-  swatch,
+function RoundResult({
+  score,
+  verdict,
+  signed,
+  guess,
+  correct,
+  error,
+  onKeyDown,
+  children,
 }: {
-  label: string;
-  value: string;
-  tone?: string;
-  swatch?: React.ReactNode;
+  score: number;
+  verdict: string;
+  signed: number;
+  guess: string;
+  correct: string;
+  error: number;
+  onKeyDown: (e: React.KeyboardEvent) => void;
+  children: React.ReactNode;
 }) {
+  // 1: stats, 2: the number lands
+  const { stage, skipped } = useSequence([800, 1400]);
+  const shown = (n: number) => `reveal ${stage >= n ? "in" : ""}`;
+
   return (
-    <div className="min-w-0 flex flex-col justify-center">
-      <div className="text-xs uppercase tracking-wider text-muted-foreground flex items-center whitespace-nowrap">
-        {swatch}
-        <span>{label}</span>
+    <section
+      aria-label="Round result"
+      onKeyDown={onKeyDown}
+      tabIndex={-1}
+      className={`slab notch mt-4 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-5 anim-rise ${skipped ? "seq-skip" : ""}`}
+      style={{ animationDelay: "600ms" }}
+    >
+      <div className="shrink-0 flex flex-wrap lg:block items-baseline justify-between gap-x-4 lg:w-52">
+        <p className={`score-xl !text-[64px] lg:!text-[80px] ${stage === 2 ? "anim-land" : ""}`}>
+          <Counter value={score} delay={600} skip={skipped} />
+          <span className="unit text-base">/ 100</span>
+        </p>
+        <p className={`type-title min-h-[1.1em] whitespace-nowrap max-[379px]:!text-[22px] ${shown(2)}`}>
+          <span className={stage >= 2 ? "anim-widen inline-block" : "inline-block"}>{verdict}</span>
+        </p>
       </div>
-      <div className={`font-mono text-xl font-semibold mt-1 ${tone ?? "text-foreground"}`}>
-        {value}
+      <div className={`flex-1 min-w-0 max-sm:order-last ${shown(1)}`}>
+        <dl className="flex flex-wrap justify-between sm:justify-start gap-x-6 sm:gap-x-8 lg:gap-x-4 gap-y-2">
+          <Stat label="Your guess" value={guess} tone="text-target" />
+          <Stat label="Actual" value={correct} tone="text-correct" />
+          <Stat label="Off by" value={`${error.toFixed(1)}%`} />
+        </dl>
+        {/* Signed bar: left of centre is too small, right is too big */}
+        <div className="mt-3 relative h-2 bg-well" aria-hidden="true">
+          <span
+            className="absolute inset-y-0 bg-target"
+            style={{
+              left: signed < 0 ? undefined : "50%",
+              right: signed < 0 ? "50%" : undefined,
+              width: `${Math.min(1, Math.abs(signed)) * 50}%`,
+            }}
+          />
+          <span className="absolute -inset-y-1 left-1/2 w-0.5 bg-correct" />
+        </div>
+        <p className="type-caption flex justify-between mt-1" aria-hidden="true">
+          <span>Too small</span>
+          <span>Too big</span>
+        </p>
       </div>
+      {children}
+      {score >= 90 && stage >= 2 && !skipped && <Celebration />}
+    </section>
+  );
+}
+
+function Stat({ label, value, tone = "" }: { label: string; value: string; tone?: string }) {
+  return (
+    <div>
+      <dt className="type-caption">{label}</dt>
+      <dd className={`value text-base sm:text-lg lg:text-xl whitespace-nowrap ${tone}`}>{value}</dd>
     </div>
   );
 }

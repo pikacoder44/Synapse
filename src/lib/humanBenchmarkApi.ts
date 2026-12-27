@@ -1,9 +1,10 @@
-import { API_BASE } from "./apiConfig";
+import { apiFetch, ScoreRejectedError } from "./apiConfig";
 const STORAGE_LOCAL_SCORES_KEY = "human_benchmark_local_scores";
-const STORAGE_PENDING_SCORES_KEY = "human_benchmark_pending_scores";
 const STORAGE_BEST_SCORE_KEY = "human_benchmark_best_score";
 
 export interface HumanBenchmarkScorePayload {
+  /** Same id on every resend of one match. */
+  submissionId?: string;
   userId?: string | null;
   playerName?: string;
   averageReactionMs: number;
@@ -94,28 +95,12 @@ function saveLocalScoreRecord(record: HumanBenchmarkScoreRecord): void {
 }
 
 /**
- * Queue a score payload in localStorage when network is unavailable.
- */
-function queuePendingScore(payload: HumanBenchmarkScorePayload): void {
-  if (typeof window === "undefined") return;
-  try {
-    const raw = localStorage.getItem(STORAGE_PENDING_SCORES_KEY);
-    const queue = raw ? JSON.parse(raw) : [];
-    queue.push({ payload, queuedAt: new Date().toISOString() });
-    localStorage.setItem(STORAGE_PENDING_SCORES_KEY, JSON.stringify(queue.slice(-20)));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-/**
  * Submit a completed Human Benchmark 5-round score.
  * Sends POST /api/scores/human-benchmark.
  * Gracefully falls back to localStorage if offline or network fails.
  */
 export async function submitHumanBenchmarkScore(
-  payload: HumanBenchmarkScorePayload,
-  token?: string | null
+  payload: HumanBenchmarkScorePayload
 ): Promise<SubmitHumanBenchmarkResponse> {
   const safeRounds = Array.isArray(payload.rounds)
     ? payload.rounds.map((r) => Math.max(1, Math.round(r)))
@@ -127,6 +112,7 @@ export async function submitHumanBenchmarkScore(
   const safeUserId = payload.userId?.trim() || null;
 
   const sanitizedPayload: HumanBenchmarkScorePayload = {
+    submissionId: payload.submissionId,
     userId: safeUserId,
     playerName: safePlayerName,
     averageReactionMs: safeAvg,
@@ -141,22 +127,18 @@ export async function submitHumanBenchmarkScore(
   }
 
   try {
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-    };
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-
-    const res = await fetch(`${API_BASE}/api/scores/human-benchmark`, {
+    const res = await apiFetch(`/api/scores/human-benchmark`, {
       method: "POST",
-      headers,
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(sanitizedPayload),
     });
 
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      throw new Error(errData?.error || `Server responded with HTTP ${res.status}`);
+      const message = errData?.error || `Server responded with HTTP ${res.status}`;
+      // Refused by the server: not an outage, so nothing is kept as if it counted
+      if (res.status < 500) throw new ScoreRejectedError(message);
+      throw new Error(message);
     }
 
     const data = await res.json();
@@ -172,6 +154,7 @@ export async function submitHumanBenchmarkScore(
       offlineFallback: false,
     };
   } catch (err: unknown) {
+    if (err instanceof ScoreRejectedError) throw err;
     console.warn("Human Benchmark: Network submission failed, falling back to local storage:", err);
 
     const fallbackRecord: HumanBenchmarkScoreRecord = {
@@ -184,7 +167,6 @@ export async function submitHumanBenchmarkScore(
     };
 
     saveLocalScoreRecord(fallbackRecord);
-    queuePendingScore(sanitizedPayload);
 
     return {
       success: true,
@@ -194,89 +176,6 @@ export async function submitHumanBenchmarkScore(
     };
   }
 }
-
-export const FALLBACK_HUMAN_BENCHMARK_CHAMPIONS: HumanBenchmarkScoreRecord[] = [
-  {
-    id: "hb-champ-1",
-    user_id: "901",
-    player_name: "VoltReflex",
-    average_reaction_ms: 158,
-    rounds: [152, 162, 155, 160, 161],
-    created_at: new Date(Date.now() - 3600000 * 2).toISOString(),
-  },
-  {
-    id: "hb-champ-2",
-    user_id: "902",
-    player_name: "SynapseStriker",
-    average_reaction_ms: 169,
-    rounds: [165, 172, 168, 170, 170],
-    created_at: new Date(Date.now() - 3600000 * 5).toISOString(),
-  },
-  {
-    id: "hb-champ-3",
-    user_id: "903",
-    player_name: "NeuralFlash",
-    average_reaction_ms: 178,
-    rounds: [175, 180, 176, 181, 178],
-    created_at: new Date(Date.now() - 3600000 * 8).toISOString(),
-  },
-  {
-    id: "hb-champ-4",
-    user_id: "904",
-    player_name: "ApexImpulse",
-    average_reaction_ms: 187,
-    rounds: [184, 192, 186, 188, 185],
-    created_at: new Date(Date.now() - 3600000 * 14).toISOString(),
-  },
-  {
-    id: "hb-champ-5",
-    user_id: "905",
-    player_name: "ChronoTrigger",
-    average_reaction_ms: 198,
-    rounds: [194, 204, 197, 201, 194],
-    created_at: new Date(Date.now() - 3600000 * 21).toISOString(),
-  },
-  {
-    id: "hb-champ-6",
-    user_id: "906",
-    player_name: "QuantumTwitch",
-    average_reaction_ms: 210,
-    rounds: [208, 214, 210, 212, 206],
-    created_at: new Date(Date.now() - 3600000 * 30).toISOString(),
-  },
-  {
-    id: "hb-champ-7",
-    user_id: "907",
-    player_name: "CyberSynapse",
-    average_reaction_ms: 222,
-    rounds: [218, 226, 220, 224, 222],
-    created_at: new Date(Date.now() - 3600000 * 40).toISOString(),
-  },
-  {
-    id: "hb-champ-8",
-    user_id: "908",
-    player_name: "OpticSurge",
-    average_reaction_ms: 235,
-    rounds: [230, 240, 234, 238, 233],
-    created_at: new Date(Date.now() - 3600000 * 52).toISOString(),
-  },
-  {
-    id: "hb-champ-9",
-    user_id: "909",
-    player_name: "SwiftSynapse",
-    average_reaction_ms: 248,
-    rounds: [244, 252, 246, 250, 248],
-    created_at: new Date(Date.now() - 3600000 * 64).toISOString(),
-  },
-  {
-    id: "hb-champ-10",
-    user_id: "910",
-    player_name: "RapidRetina",
-    average_reaction_ms: 260,
-    rounds: [256, 265, 258, 263, 258],
-    created_at: new Date(Date.now() - 3600000 * 76).toISOString(),
-  },
-];
 
 /**
  * Sort entries by averageReactionMs ASC (fastest latency first), then created_at ASC.
@@ -294,7 +193,7 @@ export function sortHumanBenchmarkEntries(
 
 /**
  * Fetch top entries from GET /api/scores/human-benchmark/leaderboard.
- * Falls back to locally recorded scores and seeded champions if empty or offline.
+ * `success: false` means the server did not answer.
  */
 export async function fetchHumanBenchmarkLeaderboard(
   limit = 50
@@ -302,7 +201,7 @@ export async function fetchHumanBenchmarkLeaderboard(
   const safeLimit = Math.max(1, Math.min(100, limit));
 
   try {
-    const res = await fetch(`${API_BASE}/api/scores/human-benchmark/leaderboard?limit=${safeLimit}`);
+    const res = await apiFetch(`/api/scores/human-benchmark/leaderboard?limit=${safeLimit}`);
     if (!res.ok) {
       throw new Error(`Failed to fetch leaderboard: HTTP ${res.status}`);
     }
@@ -311,52 +210,11 @@ export async function fetchHumanBenchmarkLeaderboard(
       ? data.leaderboard
       : [];
 
-    const local = getLocalHumanBenchmarkScores();
-    const seenIds = new Set<string>(serverEntries.map((e) => e.id));
-    const merged = [...serverEntries];
-
-    for (const loc of local) {
-      if (!seenIds.has(loc.id)) {
-        seenIds.add(loc.id);
-        merged.push(loc);
-      }
-    }
-
-    if (merged.length < 10) {
-      for (const champ of FALLBACK_HUMAN_BENCHMARK_CHAMPIONS) {
-        if (!seenIds.has(champ.id)) {
-          seenIds.add(champ.id);
-          merged.push(champ);
-        }
-      }
-    }
-
-    const sorted = sortHumanBenchmarkEntries(merged).slice(0, safeLimit);
-
-    return {
-      success: true,
-      leaderboard: sorted,
-    };
+    // The board shows only what the server ranked, never this device's unsaved scores
+    return { success: true, leaderboard: sortHumanBenchmarkEntries(serverEntries) };
   } catch (err: unknown) {
-    console.warn("Human Benchmark: Leaderboard fetch failed, using local store:", err);
-
-    const local = getLocalHumanBenchmarkScores();
-    const seenIds = new Set<string>(local.map((e) => e.id));
-    const merged = [...local];
-
-    for (const champ of FALLBACK_HUMAN_BENCHMARK_CHAMPIONS) {
-      if (!seenIds.has(champ.id)) {
-        seenIds.add(champ.id);
-        merged.push(champ);
-      }
-    }
-
-    const sorted = sortHumanBenchmarkEntries(merged).slice(0, safeLimit);
-
-    return {
-      success: true,
-      leaderboard: sorted,
-    };
+    console.warn("Human Benchmark: Leaderboard fetch failed:", err);
+    return { success: false, leaderboard: [] };
   }
 }
 
@@ -379,8 +237,8 @@ export async function fetchUserHumanBenchmarkScores(
 
   if (userId) {
     try {
-      const res = await fetch(
-        `${API_BASE}/api/scores/human-benchmark/user/${encodeURIComponent(userId)}?limit=${limit}`
+      const res = await apiFetch(
+        `/api/scores/human-benchmark/user/${encodeURIComponent(userId)}?limit=${limit}`
       );
       if (res.ok) {
         const data = await res.json();

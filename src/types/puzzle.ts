@@ -17,6 +17,7 @@ export interface PuzzleItem {
   actualMeasurementMeters: number;
   axis: ItemAxis;
   svgUrl: string; // Path to public SVG, e.g. "/silhouettes/blue_whale.svg"
+  svgPath?: string;
   source: string; // e.g. "Wikidata (Q42196)"
   viewBox?: SilhouetteViewBox;
   description?: string;
