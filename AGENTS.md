@@ -154,7 +154,7 @@ The leaderboard system ranks player performances across game modes with strict d
 | `/api/auth/logout` | POST | Revoke the session and clear the cookie | No |
 | `/api/auth/session` | POST | Trade a Bearer token stored by an older client for the cookie | Bearer |
 | `/api/auth/me` | GET | Fetch the signed-in user | Required |
-| `/api/auth/profile` | PUT | Update profile and avatar | Required |
+| `/api/auth/profile` | PUT, PATCH | Update name and avatar. Changing the avatar requires `previousAvatarUrl` | Required |
 | `/api/scores` | POST | ScaleGuess match: five `rounds` of different objects (`targetId`, `guess`, `elapsedMs`); sizes and scores come from the server | Required |
 | `/api/scores/me` | GET | Fetch authenticated player's personal score history | Required |
 | `/api/scores/leaderboard` | GET | Retrieve ScaleGuess global top 10, best result per player (no query filters) | No |
@@ -354,6 +354,9 @@ Keep instructions, labels and status messages short, confident and direct. No ex
 - **Score integrity:** the server computes every score from round data and validates it in `server/src/validate.ts`. Game data still originates in the browser, so results are plausible, not proven. After changing ScaleGuess objects run `node scripts/scale-truth.mjs`.
 - **Production** (`NODE_ENV=production` or Vercel) refuses to start without `JWT_SECRET` and `DATABASE_URL`.
 - **Errors:** never return database or provider messages to clients.
+- **Avatar changes:** a request that changes `avatarUrl` must send `previousAvatarUrl`, the picture it replaces (`null` if there is none). If it is missing or out of date the answer is 409.
+- **Avatar storage** (`server/src/avatarStorage.ts`): the server copies and removes objects in the `avatars` bucket; the browser only uploads and reads. Server variables: `SUPABASE_URL` (`https://<project-ref>.supabase.co`, with the same origin as `VITE_SUPABASE_URL`; anything else is logged as a configuration error and saving an uploaded picture answers 503; on Vercel, with the key set, a missing `VITE_SUPABASE_URL` is such an error too) and `SUPABASE_SERVICE_ROLE_KEY`. Without them nothing is copied or deleted.
+- **WARNING: `SUPABASE_SERVICE_ROLE_KEY` bypasses every Storage and row level security policy.** It stays server-side, is never logged or returned, and must **never** be given a `VITE_` prefix, which would publish it in the client bundle.
 - **Passwords:** `bcryptjs`, 12 rounds. **SQL:** parameterized placeholders only. **Secrets:** never in client bundles or git.
 - **Schema changes:** additive and idempotent only (`initDb` runs on every start).
 - **Tests:** `npm test` (node:test; in-memory, or a local PostgreSQL via `TEST_DATABASE_URL`).

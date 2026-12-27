@@ -327,6 +327,13 @@ if (isPlaceholderUrl) {
         return { rows: user ? [user as unknown as T] : [] };
       }
 
+      // Who uses a stored avatar
+      // The query only narrows the rows, so every picture is a correct answer here
+      if (normalized.includes('translate(avatar_url')) {
+        const matches = memoryUsers.filter((u) => u.avatar_url && !/^data:/i.test(u.avatar_url));
+        return { rows: matches.map((u) => ({ avatar_url: u.avatar_url })) as unknown as T[] };
+      }
+
       // SELECT ... FROM users WHERE id = $1
       if (normalized.includes('FROM users WHERE id = $1')) {
         const id = Number(values[0]);
@@ -1168,6 +1175,35 @@ export async function initDb(): Promise<void> {
   } finally {
     // After a failure close the connection: it may be stuck in the transaction, holding the lock.
     // Closing it rolls back.
+    if (!failed) client.removeListener('error', onError);
+    client.release(failed);
+  }
+}
+
+// The memory store is one process, so taking turns is as good as a row lock
+let memoryTurn: Promise<unknown> = Promise.resolve();
+
+/** Runs `work` in one transaction on one connection, so rows it locks stay locked until it ends. */
+export async function withTransaction<T>(work: (db: DbPool) => Promise<T>): Promise<T> {
+  if (!connectClient) {
+    const turn = memoryTurn.then(() => work(pool));
+    memoryTurn = turn.catch(() => {});
+    return turn;
+  }
+  const client = await connectClient();
+  const onError = (err: Error) => console.error('Transaction connection error:', describeDbError(err));
+  client.on('error', onError);
+  let failed = true;
+  try {
+    await client.query('BEGIN');
+    await client.query(`SET LOCAL lock_timeout = '5s'`);
+    await client.query(`SET LOCAL idle_in_transaction_session_timeout = '15s'`);
+    const result = await work(client);
+    await client.query('COMMIT');
+    failed = false;
+    return result;
+  } finally {
+    // Closing a failed connection rolls back
     if (!failed) client.removeListener('error', onError);
     client.release(failed);
   }

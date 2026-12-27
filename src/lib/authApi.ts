@@ -96,9 +96,15 @@ export async function logoutUser(): Promise<void> {
   if (!res.ok) throw new Error(`Sign out failed (${res.status})`);
 }
 
+export interface ProfileUpdate {
+  user: User;
+  /** What became of the picture that was replaced. */
+  avatarCleanup: "none" | "deleted" | "kept" | "failed";
+}
+
 export async function updateUserProfile(
-  payload: { name?: string | null; avatarUrl?: string | null; profilePicture?: string | null }
-): Promise<User> {
+  payload: { name?: string | null; avatarUrl?: string | null; profilePicture?: string | null; previousAvatarUrl?: string | null }
+): Promise<ProfileUpdate> {
   const res = await apiFetch(`/api/auth/profile`, {
     method: "PATCH",
     headers: {
@@ -106,8 +112,7 @@ export async function updateUserProfile(
     },
     body: JSON.stringify(payload),
   });
-  const data = await handleResponse<{ user: User }>(res);
-  return data.user;
+  return handleResponse<ProfileUpdate>(res);
 }
 
 /**

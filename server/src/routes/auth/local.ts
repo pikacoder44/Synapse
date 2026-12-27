@@ -4,6 +4,7 @@ import pool from "../../db.js";
 import { UserRow, publicUser, isHttpUrl } from "./utils.js";
 import { endSessionCookie, revokeToken, startSession } from "../../session.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
+import { isAvatarStorageUrl } from "../../avatarStorage.js";
 
 const router = Router();
 
@@ -68,6 +69,11 @@ router.post("/register", registerLimit, async (req: Request, res: Response): Pro
   let cleanAvatarUrl: string | null = null;
   if (typeof avatarUrl === "string" && isHttpUrl(avatarUrl.trim())) {
     cleanAvatarUrl = avatarUrl.trim();
+  }
+  // A new account has uploaded nothing, so a stored picture here is someone else's
+  if (cleanAvatarUrl && isAvatarStorageUrl(cleanAvatarUrl)) {
+    res.status(400).json({ error: "That picture is not one of your uploads." });
+    return;
   }
 
   // --- Hash password & insert ---

@@ -28,7 +28,7 @@ function start(port: number, env: Record<string, string> = {}, stderr: 'ignore' 
       ...process.env,
       PORT: String(port), DATABASE_URL: db, DATABASE_SSL: 'false', JWT_SECRET: SECRET,
       NODE_ENV: 'test', VERCEL: '', TRUST_PROXY: '1',
-      GOOGLE_CLIENT_ID: 'test-google', GITHUB_CLIENT_ID: 'test-github', GITHUB_CLIENT_SECRET: 'test-github-secret', CORS_ORIGIN: 'http://app.test', SEED_SECRET: '', ...env,
+      SUPABASE_URL: '', VITE_SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '', GOOGLE_CLIENT_ID: 'test-google', GITHUB_CLIENT_ID: 'test-github', GITHUB_CLIENT_SECRET: 'test-github-secret', CORS_ORIGIN: 'http://app.test', SEED_SECRET: '', ...env,
     },
     stdio: ['ignore', 'ignore', stderr],
   });
@@ -258,8 +258,8 @@ test('profile: sign-in required, unsafe picture URLs refused', async () => {
   const user = await register('profile');
   const url = `${A}/api/auth/profile`;
   assert.equal((await call(url, { method: 'PATCH', body: { name: 'x' } })).status, 401);
-  assert.equal((await call(url, { method: 'PATCH', body: { avatarUrl: 'javascript:alert(1)' }, cookie: user.cookie })).status, 400);
-  const ok = await call(url, { method: 'PATCH', body: { name: 'New Name', avatarUrl: 'https://example.com/a.png' }, cookie: user.cookie });
+  assert.equal((await call(url, { method: 'PATCH', body: { avatarUrl: 'javascript:alert(1)', previousAvatarUrl: null }, cookie: user.cookie })).status, 400);
+  const ok = await call(url, { method: 'PATCH', body: { name: 'New Name', avatarUrl: 'https://example.com/a.png', previousAvatarUrl: null }, cookie: user.cookie });
   assert.equal(ok.json.user.name, 'New Name');
 });
 
@@ -695,4 +695,687 @@ test('connection failures are logged without the host or account name', async ()
   } finally {
     await stop(child);
   }
+});
+
+/** The project the avatar tests configure. It does not exist: its requests go to the fake Storage. */
+const PROJECT = 'https://testref.supabase.co';
+const toFake = (port: number) =>
+  `const f=globalThis.fetch;globalThis.fetch=(u,i)=>f(String(u).replace("${PROJECT}","http://127.0.0.1:${port}"),i)`;
+
+/** How Storage reports a missing object: HTTP 400, the real status in the body. */
+const NO_SUCH_KEY = { statusCode: '404', code: 'NoSuchKey', error: 'not_found', message: 'Object not found' };
+
+/** Stands in for Supabase Storage: the objects it holds, with copies and deletes that can be slow or fail. */
+async function fakeStorage(port: number) {
+  const http = await import('node:http');
+  const objects = new Set<string>();
+  const deleted: string[] = [];
+  const state = { failDelete: false, failCopy: false, copyDelayMs: 0, deleteDelayMs: 0, copying: 0, deleting: 0, keys: new Set<string>(),
+    copyReply: null as null | { status: number; body: object } };
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      state.keys.add(String(req.headers.apikey));
+      const sent = JSON.parse(body);
+      if (req.url === '/storage/v1/object/copy') {
+        state.copying++;
+        setTimeout(() => {
+          if (state.failCopy) { res.writeHead(500).end(); return; }
+          const reply = state.copyReply ?? (objects.has(sent.sourceKey) ? null : { status: 400, body: NO_SUCH_KEY });
+          if (reply) { res.writeHead(reply.status, { 'content-type': 'application/json' }).end(JSON.stringify(reply.body)); return; }
+          objects.add(sent.destinationKey);
+          res.end('{}');
+        }, state.copyDelayMs);
+        return;
+      }
+      if (state.failDelete) { res.writeHead(500).end(); return; }
+      state.deleting++;
+      setTimeout(() => {
+        const removed = (sent.prefixes as string[]).filter((n) => objects.delete(n));
+        deleted.push(...removed);
+        res.end(JSON.stringify(removed.map((n) => ({ name: n }))));
+      }, state.deleteDelayMs);
+    });
+  });
+  await new Promise<void>((r) => server.listen(port, '127.0.0.1', r));
+  const origin = PROJECT;
+  const url = (name: string) => `${origin}/storage/v1/object/public/avatars/${name}`;
+  return {
+    origin, objects, deleted, state, url,
+    /** As the browser does: puts a file in the bucket and returns its public URL. */
+    upload(userId: number, stamp: number) {
+      objects.add(`${userId}-${stamp}.png`);
+      return url(`${userId}-${stamp}.png`);
+    },
+    close: () => new Promise<void>((r) => { server.closeAllConnections(); server.close(() => r()); }),
+  };
+}
+
+const objectName = (url: string) => url.split('/avatars/')[1];
+
+/** A server with storage configured, and a way to sign up and save on it. */
+async function withStorage(port: number, env: Record<string, string>, body: (ctx: {
+  base: string;
+  store: Awaited<ReturnType<typeof fakeStorage>>;
+  join: (name: string, extra?: Record<string, string>) => ReturnType<typeof call>;
+}) => Promise<void>) {
+  const store = await fakeStorage(port + 1);
+  const child = start(port, {
+    SUPABASE_URL: PROJECT, SUPABASE_SERVICE_ROLE_KEY: 'test-service-key',
+    // A small heap, so a check that hoards memory fails here
+    NODE_OPTIONS: `--max-old-space-size=256 --import=data:text/javascript,${encodeURIComponent(toFake(port + 1))}`,
+    ...env,
+  });
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    await waitFor(base);
+    const join = (name: string, extra: Record<string, string> = {}) =>
+      call(`${base}/api/auth/register`, { body: { username: `${name}_${run}`, password: PASSWORD, ...extra }, headers: address() });
+    await body({ base, store, join });
+  } finally {
+    await stop(child);
+    await store.close();
+  }
+}
+
+/** One signed-up user. `save` behaves as an up-to-date page: it says which picture it replaces. */
+function account(base: string, who: Awaited<ReturnType<typeof call>>) {
+  const patch = (body: Record<string, unknown>) => call(`${base}/api/auth/profile`, { method: 'PATCH', cookie: who.cookie, body });
+  const current = async (): Promise<string | null> => (await call(`${base}/api/auth/me`, { cookie: who.cookie })).json.user.avatarUrl ?? null;
+  const save = async (avatarUrl: string | null) => patch({ avatarUrl, previousAvatarUrl: await current() });
+  return { id: who.json.user.id as number, patch, current, save };
+}
+
+test('avatars: only the owner can use or remove a stored picture', async () => {
+  await withStorage(3970, {}, async ({ base, store, join }) => {
+    const ann = account(base, await join('ann'));
+    const bob = account(base, await join('bob'));
+
+    const uploaded = store.upload(ann.id, 1);
+    let r = await ann.save(uploaded);
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(r.json.avatarCleanup, 'none');
+    // Stored under a new name, and the upload it came from is gone
+    const first: string = r.json.user.avatarUrl;
+    assert.notEqual(first, uploaded);
+    assert.match(objectName(first), new RegExp(`^${ann.id}-\\d+\\.png$`));
+    assert.deepEqual([...store.objects], [objectName(first)]);
+
+    // Bob cannot take Ann's picture, in any spelling, at sign-up or later
+    const theirs = [
+      first, `${first}?v=1`, `${first}#x`, first.replace('/public/', '/sign/'),
+      first.replace('testref', 'otherref'), first.replace('/avatars/', '/avatars/x/../'),
+      first.replace('/avatars/', '/avatars%2F'), `${store.origin}/storage/v1/render/image/public/avatars/${objectName(first)}`,
+    ];
+    for (const url of theirs) assert.equal((await bob.save(url)).status, 400, url);
+    assert.equal((await join('eve', { avatarUrl: first })).status, 400);
+
+    // Nor can Ann spell her own picture another way, which would make cleanup delete the live file
+    const name = objectName(first);
+    const spelled = [
+      name.replace('-', '%2D'), name.replace('-', '%2d'), name.replace('.', '%2E'), name.replace('png', '%70ng'),
+      name.replace('-', '%252D'), `./${name}`, `x/../${name}`, `/${name}`, `x\\..\\${name}`, `${name}/`, `${name}%00`,
+      `${ann.id}-1.`, `${ann.id}-1.p_g`, `${ann.id}-1.png.exe`, `${ann.id}-1.abcdefghijk`, `${ann.id}-a.png`, `${ann.id}.png`, `${ann.id}-1`,
+    ];
+    for (const path of spelled) assert.equal((await ann.patch({ avatarUrl: store.url(path), previousAvatarUrl: first })).status, 400, path);
+    assert.equal((await ann.patch({ avatarUrl: first.replace('https:', 'HTTPS:'), previousAvatarUrl: first })).status, 400);
+    assert.equal(await ann.current(), first);
+    assert.ok(store.objects.has(name));
+
+    // A name-only save leaves the picture; replacing it removes the old object
+    r = await ann.patch({ name: 'Ann' });
+    assert.equal(r.json.user.avatarUrl, first);
+    assert.equal(r.json.avatarCleanup, 'none');
+    r = await ann.save(store.upload(ann.id, 2));
+    assert.equal(r.json.avatarCleanup, 'deleted');
+    assert.equal(store.objects.has(name), false);
+    const second: string = r.json.user.avatarUrl;
+
+    // A removed picture cannot be brought back, and a copy that fails changes nothing
+    assert.equal((await ann.save(first)).status, 409);
+    store.state.failCopy = true;
+    assert.equal((await ann.save(store.upload(ann.id, 3))).status, 503);
+    store.state.failCopy = false;
+    assert.equal(await ann.current(), second);
+
+    // Preset, then nothing
+    assert.equal((await ann.save('https://api.dicebear.com/7.x/bottts/svg?seed=Cosmo')).json.avatarCleanup, 'deleted');
+    assert.equal((await ann.save(null)).json.avatarCleanup, 'none');
+
+    // A failed delete saves the change and says so
+    const kept: string = (await ann.save(store.upload(ann.id, 4))).json.user.avatarUrl;
+    store.state.failDelete = true;
+    r = await ann.save(null);
+    assert.equal(r.status, 200);
+    assert.equal(r.json.avatarCleanup, 'failed');
+    assert.equal(r.json.user.avatarUrl, undefined);
+    assert.ok(store.objects.has(objectName(kept)));
+    // So is a new picture whose original upload could not be removed
+    assert.equal((await ann.save(store.upload(ann.id, 5))).json.avatarCleanup, 'failed');
+    store.state.failDelete = false;
+
+    assert.deepEqual([...store.state.keys], ['test-service-key']);
+  });
+});
+
+test('avatars: a picture another profile shows is kept, however it is spelled', { skip: !db }, async () => {
+  await withDatabase('shared', async (url, client) => {
+    await withStorage(3972, { DATABASE_URL: url }, async ({ base, store, join }) => {
+      const ann = account(base, await join('ann'));
+      const bob = account(base, await join('bob'));
+      for (const [stamp, spell] of [[1, (u: string) => u], [2, (u: string) => u.replace(`${ann.id}-`, `${ann.id}%2D`)]] as const) {
+        const shared = store.upload(ann.id, stamp);
+        // Shared before this rule existed
+        await client.query('UPDATE users SET avatar_url = $1 WHERE id = $2', [shared, ann.id]);
+        await client.query('UPDATE users SET avatar_url = $1 WHERE id = $2', [spell(shared), bob.id]);
+        assert.equal((await ann.save(null)).json.avatarCleanup, 'kept');
+        // Removing it from Bob cannot delete Ann's object either
+        assert.equal((await bob.save(null)).json.avatarCleanup, 'kept');
+        assert.ok(store.objects.has(objectName(shared)));
+      }
+    });
+  });
+});
+
+test('avatars: without storage settings, ownership still holds and no cleanup is claimed', async () => {
+  const ann = await register('noconfig');
+  const bucket = 'https://x.supabase.co/storage/v1/object/public/avatars/';
+  const save = (avatarUrl: string | null, previousAvatarUrl: string | null) =>
+    call(`${A}/api/auth/profile`, { method: 'PATCH', cookie: ann.cookie, body: { avatarUrl, previousAvatarUrl } });
+  assert.equal((await save(`${bucket}${ann.id + 1}-1.png`, null)).status, 400);
+  assert.equal((await save(`${bucket}${ann.id}%2D1.png`, null)).status, 400);
+  assert.equal((await save(`${bucket}${ann.id}-1.png`, null)).status, 200);
+  assert.equal((await save(null, `${bucket}${ann.id}-1.png`)).json.avatarCleanup, 'failed');
+});
+
+test('avatars: a delete that lands late cannot remove the current picture', async () => {
+  await withStorage(3974, {}, async ({ base, store, join }) => {
+    const ann = account(base, await join('late'));
+    const old: string = (await ann.save(store.upload(ann.id, 1))).json.user.avatarUrl;
+
+    // Storage takes longer to delete than the server waits
+    store.state.deleteDelayMs = 4500;
+    const preset = 'https://api.dicebear.com/7.x/bottts/svg?seed=a';
+    assert.equal((await ann.save(preset)).json.avatarCleanup, 'failed');
+    assert.ok(store.objects.has(objectName(old)), 'the delete is still under way');
+
+    // Stale pages are refused; an up-to-date one may ask for the old address again
+    store.state.deleteDelayMs = 0;
+    assert.equal((await ann.patch({ avatarUrl: old })).status, 409);
+    assert.equal((await ann.patch({ avatarUrl: old, previousAvatarUrl: old })).status, 409);
+    const again = await ann.save(old);
+    assert.equal(again.status, 200, JSON.stringify(again.json));
+    const current: string = again.json.user.avatarUrl;
+    assert.notEqual(current, old);
+
+    for (let i = 0; i < 300 && !store.deleted.includes(objectName(old)); i++) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(store.deleted.includes(objectName(old)));
+    assert.equal(await ann.current(), current);
+    assert.ok(store.objects.has(objectName(current)));
+  });
+});
+
+test('avatars: of several replacements at once, one wins and the rest leave nothing behind', async () => {
+  await withStorage(3976, {}, async ({ base, store, join }) => {
+    const ann = account(base, await join('many'));
+    const start: string = (await ann.save(store.upload(ann.id, 1))).json.user.avatarUrl;
+    store.state.copyDelayMs = 300;
+    const uploads = [2, 3, 4, 5].map((stamp) => store.upload(ann.id, stamp));
+    const results = await Promise.all(uploads.map((url) => ann.patch({ avatarUrl: url, previousAvatarUrl: start })));
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 409, 409, 409]);
+    const winner = results.findIndex((r) => r.status === 200);
+    const current: string = results[winner].json.user.avatarUrl;
+    assert.equal(await ann.current(), current);
+    // The winner's copy and the losers' own uploads: no stray copies, and no old picture
+    assert.deepEqual([...store.objects].sort(), [objectName(current), ...uploads.filter((_, i) => i !== winner).map(objectName)].sort());
+  });
+});
+
+test('avatars: a locked profile is refused at once, and Storage is never waited on with a connection held', { skip: !db }, async () => {
+  const { Client } = await import('pg');
+  await withDatabase('locks', async (url) => {
+    await withStorage(3978, { DATABASE_URL: url, DB_POOL_MAX: '3', VERCEL: '' }, async ({ base, join }) => {
+      const ann = account(base, await join('held'));
+      const holder = new Client({ connectionString: url });
+      await holder.connect();
+      try {
+        await holder.query('BEGIN');
+        await holder.query('SELECT * FROM users WHERE id = $1 FOR UPDATE', [ann.id]);
+        const started = Date.now();
+        const results = await Promise.all(Array.from({ length: 6 }, () => ann.patch({ name: 'x' })));
+        assert.deepEqual(results.map((r) => r.status), Array(6).fill(409));
+        assert.equal(await status(base + BOARDS[0]), 200);
+        assert.ok(Date.now() - started < 2500, `took ${Date.now() - started} ms`);
+        await holder.query('ROLLBACK');
+        assert.equal((await ann.patch({ name: 'x' })).status, 200);
+      } finally {
+        await holder.end();
+      }
+    });
+    await withStorage(3980, { DATABASE_URL: url, DB_POOL_MAX: '1' }, async ({ base, store, join }) => {
+      const bea = account(base, await join('slow'));
+      store.state.copyDelayMs = store.state.deleteDelayMs = 1500;
+      const saving = bea.patch({ avatarUrl: store.upload(bea.id, 1), previousAvatarUrl: null });
+      for (const busy of ['copying', 'deleting'] as const) {
+        while (store.state[busy] === 0) await new Promise((r) => setTimeout(r, 10));
+        const started = Date.now();
+        assert.equal(await status(base + BOARDS[0]), 200);
+        assert.ok(Date.now() - started < 1000, `${busy}: waited ${Date.now() - started} ms`);
+      }
+      assert.equal((await saving).status, 200);
+    });
+  });
+});
+
+test('avatars: an external URL cannot hold back cleanup', async () => {
+  await withStorage(3982, {}, async ({ base, store, join }) => {
+    const ann = account(base, await join('target'));
+    const mal = account(base, await join('mal'));
+    let shown: string = (await ann.save(store.upload(ann.id, 1))).json.user.avatarUrl;
+
+    // Each names, or might name, the file Ann is about to stop using
+    const external = [
+      () => 'https://example.com/avatars/%',
+      () => 'https://example.com/storage/avatars/%',
+      (name: string) => `https://example.com/avatars/${name}`,
+      (name: string) => `https://example.com/?file=${name}`,
+      (name: string) => `https://example.com/avatars/${name.replace('-', '%2D')}`,
+      (name: string) => `https://example.com/%E0%A4%A/avatars/${name}`,
+    ];
+    let stamp = 2;
+    for (const make of external) {
+      const url = make(objectName(shown));
+      assert.equal((await mal.save(url)).status, 200, url);
+      const r = await ann.save(store.upload(ann.id, stamp++));
+      assert.equal(r.json.avatarCleanup, 'deleted', url);
+      shown = r.json.user.avatarUrl;
+      assert.deepEqual([...store.objects], [objectName(shown)], url);
+    }
+    // The same at sign-up
+    assert.equal((await join('mal2', { avatarUrl: `https://example.com/avatars/${objectName(shown)}` })).status, 201);
+    assert.equal((await ann.save(null)).json.avatarCleanup, 'deleted');
+    assert.deepEqual([...store.objects], []);
+
+    // One dressed up as storage is refused, so it is never stored at all
+    assert.equal((await mal.save('https://example.com/storage/v1/object/public/avatars/x.png')).status, 400);
+  });
+});
+
+test('avatars: rows stored before the checks protect a file only from the project host', { skip: !db }, async () => {
+  await withDatabase('history', async (url, client) => {
+    const origin = PROJECT;
+    const env = { DATABASE_URL: url, RATE_LIMITS: 'off' };
+    await withStorage(3984, env, async ({ base, store, join }) => {
+      const ann = account(base, await join('owner'));
+      const holder = account(base, await join('holder'));
+      const at = (name: string) => `${origin}/storage/v1/object/public/avatars/${name}`;
+      const show = (id: number, value: string | null) => client.query('UPDATE users SET avatar_url = $1 WHERE id = $2', [value, id]);
+      let stamp = 1;
+      const upload = () => {
+        const name = `${ann.id}-${stamp++}.png`;
+        store.objects.add(name);
+        return at(name);
+      };
+      /** Ann has a picture, another row holds what `make` returns, Ann removes hers. */
+      const removeWhile = async (make: (name: string) => string) => {
+        const saved = await ann.save(upload());
+        assert.equal(saved.status, 200, JSON.stringify(saved.json));
+        const name = objectName(saved.json.user.avatarUrl);
+        const row = make(name);
+        await show(holder.id, row);
+        const r = await ann.save(null);
+        await show(holder.id, null);
+        return { row, cleanup: r.json.avatarCleanup, stored: store.objects.has(name) };
+      };
+
+      const path = '/storage/v1/object/public/avatars/';
+      const external: ((name: string) => string)[] = [
+        () => 'https://example.com/avatars/%',
+        () => 'https://example.com/storage/avatars/%',
+        () => 'https://storage.example.com/avatars/%',
+        () => 'https://example.com/%?storage&avatars',
+        () => 'https://example.com/storage/v1/x/avatars/a?q=%',
+        () => `https://example.com${path}%`,
+        (n) => `https://example.com${path}${n}`,
+        (n) => `https://example.com/${path}${n}`,
+        (n) => `https://example.com/storage%2Fv1%2Fx%2Favatars%2F${n}`,
+        (n) => `https://otherref.supabase.co${path}${n}`,
+        (n) => `https://testref.supabase.co.example.com${path}${n}`,
+        (n) => `https://testref.supabase.co@example.com${path}${n}`,
+        (n) => `https://example.com/?file=${n}`,
+        (n) => `https://example.com${path}${n.replace('-', '-\t')}`,
+        (n) => `https://example.com${path}${n.replace('-', '\r\n-')}`,
+        (n) => `https://example.com${path}${n.replace('-', '%252D')}`,
+        (n) => `//example.com${path}${n}`,
+        (n) => `${path}${n}`,
+        // Malformed, on the project itself, naming no file of Ann's
+        () => `${origin}${path}%`,
+        () => `${origin}/%?storage&avatars`,
+      ];
+      for (const make of external) {
+        const { row, cleanup, stored } = await removeWhile(make);
+        assert.deepEqual([cleanup, stored], ['deleted', false], row);
+      }
+
+      const genuine: ((name: string) => string)[] = [
+        (n) => at(n),
+        (n) => at(n).replace('https:', 'http:'),
+        (n) => at(n).replace('testref.', 'testref.storage.'),
+        (n) => at(n).replace('https://testref', 'HTTPS://TestRef'),
+        (n) => `${at(n)}?t=1&download=me.png`,
+        (n) => `${at(n)}?broken=%`,
+        (n) => at(n.replace('-', '%2D')),
+        (n) => at(n.replace('-', '%2d').replace('.png', '%2E%70ng')),
+        (n) => `${origin}/storage/v1/render/image/public/avatars/${n}?width=64`,
+        (n) => `https://testref.supabase.co.${path}${n}`,
+        (n) => `https://testref.supabase.co./storage//v1/object/public/avatars//${n}`,
+        (n) => `https://testref.storage.supabase.co./${path}${n}`,
+        // The URL parser drops tabs and line breaks, so these are all the same file
+        (n) => at(n.replace('-', '-\t')),
+        (n) => at(n.replace('.png', '.p\nng')),
+        (n) => at(n.replace('-', '\r\n-')),
+        (n) => at(n).replace('testref', 'test\tref'),
+        (n) => at(n.replace('-', '%\t2D')),
+        (n) => `${at(n.replace('-', '-\n'))}?broken=%`,
+        // Encoded more than once, or alongside bad encoding
+        (n) => at(n.replace('-', '%252D')),
+        (n) => at(`%E0%A4%A/../${n.replace('-', '%2D')}`),
+        (n) => at(`${n.replace('-', '%2D')}%`),
+        // No scheme: a browser still loads it from the project
+        (n) => `//testref.supabase.co${path}${n}`,
+      ];
+      for (const make of genuine) {
+        const { row, cleanup, stored } = await removeWhile(make);
+        assert.deepEqual([cleanup, stored], ['kept', true], row);
+      }
+
+      // The same hosts are refused on write, so the live file cannot be saved under another spelling
+      const current: string = (await ann.save(upload())).json.user.avatarUrl;
+      const name = objectName(current);
+      for (const make of genuine.slice(1)) {
+        const r = await ann.patch({ avatarUrl: make(name), previousAvatarUrl: current });
+        assert.equal(r.status, 400, make(name));
+        assert.equal((await holder.save(make(name))).status, 400, make(name));
+      }
+      assert.equal(await ann.current(), current);
+      assert.ok(store.objects.has(name));
+
+      // A row that already holds such a spelling of its own file keeps the file
+      await show(ann.id, `https://testref.supabase.co./storage//v1/object/public/avatars/${name}`);
+      assert.equal((await ann.save(null)).json.avatarCleanup, 'kept');
+      assert.ok(store.objects.has(name));
+
+      // Replacing and removing still work
+      const first: string = (await ann.save(upload())).json.user.avatarUrl;
+      assert.equal((await ann.save(upload())).json.avatarCleanup, 'deleted');
+      assert.equal(store.objects.has(objectName(first)), false);
+      assert.equal((await ann.save(null)).json.avatarCleanup, 'deleted');
+    });
+  });
+});
+
+/**
+ * Runs `code` against the storage helper in its own process with a small heap, so a check that hoards
+ * memory dies and one that stalls times out. `Storage` requests are recorded, never sent.
+ */
+async function probe(env: Record<string, string>, code: string) {
+  const { execFileSync } = await import('node:child_process');
+  const script = `(async () => {
+    const pick = (m, key) => (m[key] ? m : m.default);
+    const storage = pick(await import('./src/avatarStorage.ts'), 'removeOldAvatar');
+    const database = pick(await import('./src/db.ts'), 'initDb');
+    const pool = database.default.query ? database.default : database.default.default;
+    if (process.env.DATABASE_URL && !process.env.VERCEL) await database.initDb();
+    const sent = [];
+    globalThis.fetch = async (url) => { sent.push(String(url)); return new Response('[]'); };
+    const logged = [];
+    console.error = (...parts) => { logged.push(parts.map(String).join(' ')); };
+    console.warn = console.log = () => {};
+    const timed = (work) => { const t = Date.now(); const value = work(); return { value, ms: Date.now() - t }; };
+    ${code}
+  })().then((out) => { process.stdout.write('\\n@@' + JSON.stringify(out)); process.exit(0); });`;
+  const out = execFileSync(process.execPath, ['--max-old-space-size=256', '--import', 'tsx', '-e', script], {
+    env: {
+      ...process.env, NODE_OPTIONS: '', DATABASE_URL: db, DATABASE_SSL: 'false', NODE_ENV: 'test', VERCEL: '',
+      SUPABASE_URL: PROJECT, VITE_SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '', ...env,
+    },
+    encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  return JSON.parse(out.slice(out.lastIndexOf('@@') + 2));
+}
+
+/** A URL whose path holds one character encoded `layers` times, padded to the largest accepted size. */
+const nested = (head: string, layers: number, size = 1_500_000) => {
+  const start = `${head}%${'25'.repeat(layers - 1)}41`;
+  return start + 'a'.repeat(Math.max(0, size - start.length));
+};
+
+test('avatars: the URL check takes bounded time and memory on hostile input', async () => {
+  const out = await probe({ DATABASE_URL: '' }, `
+    const nested = ${nested.toString()};
+    const inputs = [
+      nested('data:image/png,', 2000),
+      nested('data:image/png,', 5000),
+      nested('https://example.com/', 5000),
+      nested('${PROJECT}/', 5000),
+      ('data:image/png,' + '/storage/v1/'.repeat(125000)).slice(0, 1500000),
+      'data:image/png,' + '%41'.repeat(499990),
+      'data:image/png,' + '%'.repeat(1499000),
+    ];
+    return inputs.map((url) => timed(() => storage.isAvatarStorageUrl(url)));
+  `);
+  for (const [i, { ms }] of out.entries()) assert.ok(ms < 1500, `input ${i} took ${ms} ms`);
+  assert.deepEqual(out.map((r: { value: boolean }) => r.value), [false, false, false, true, false, false, false]);
+});
+
+test('avatars: decoding stops at three passes, and doubt protects only on the project host', async () => {
+  const out = await probe({}, `
+    const nested = ${nested.toString()};
+    const P = '${PROJECT}/storage/v1/object/public/avatars/';
+    const name = '900001-1.png';
+    // The name with its dash encoded 'layers' times
+    const hidden = (layers, file = name) => file.replace('-', '%' + '25'.repeat(layers - 1) + '2D');
+    const rows = {
+      one: P + hidden(1), two: P + hidden(2), three: P + hidden(3), four: P + hidden(4), deep: P + hidden(5000),
+      threeOfAnother: P + hidden(3, '900002-2.png'), fourOfAnother: P + hidden(4, '900002-2.png'),
+      percent: P + '%', letters: P + '%zz', truncated: P + '%E0%A4%A', many: P + '%%%2', namedMalformed: P + name + '?x=%zz%',
+      external: 'https://example.com/storage/v1/object/public/avatars/' + hidden(1),
+      externalDeep: nested('https://example.com/avatars/', 5000, 2000),
+      externalBroken: 'https://example.com/avatars/%?' + name,
+      largeData: nested('data:image/png,', 5000),
+      shouting: 'DATA:image/svg+xml,%' + name,
+    };
+    const stamp = Date.now();
+    const { rows: added } = await pool.query(
+      'INSERT INTO users (username, avatar_url) VALUES ($1, $2) RETURNING *', ['probe' + stamp, 'x']);
+    const id = added[0].id;
+    const set = (url) => process.env.DATABASE_URL
+      ? pool.query('UPDATE users SET avatar_url = $1 WHERE id = $2', [url, id])
+      : (added[0].avatar_url = url);
+    const results = {};
+    for (const [key, url] of Object.entries(rows)) {
+      await set(url);
+      let returned = 0;
+      const query = pool.query;
+      pool.query = async (...args) => {
+        const result = await query.apply(pool, args);
+        returned += result.rows.filter((row) => row.avatar_url === url).length;
+        return result;
+      };
+      const t = Date.now();
+      // Without a service key: 'failed' means it would have been deleted, 'kept' that the row protects it
+      const cleanup = await storage.removeOldAvatar(P + name, 900001);
+      results[key] = { cleanup, returned, ms: Date.now() - t };
+      pool.query = query;
+    }
+    await set(null);
+    return results;
+  `);
+  const protects = ['one', 'two', 'three', 'four', 'deep', 'fourOfAnother', 'namedMalformed'];
+  for (const [key, r] of Object.entries(out as Record<string, { cleanup: string; returned: number; ms: number }>)) {
+    assert.equal(r.cleanup, protects.includes(key) ? 'kept' : 'failed', key);
+    assert.ok(r.ms < 1500, `${key} took ${r.ms} ms`);
+    // Data URLs are never even loaded
+    if (key === 'largeData' || key === 'shouting') assert.equal(r.returned, 0, key);
+  }
+  assert.equal(out.one.returned, 1);
+});
+
+test('avatars: the key is only sent to an https Supabase project', async () => {
+  const run = (url: string) => probe({ DATABASE_URL: '', SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: 'k' }, `
+    const file = new URL(process.env.SUPABASE_URL).origin + '/storage/v1/object/public/avatars/900001-1.png';
+    const cleanup = await storage.removeOldAvatar(file, 900001);
+    const copy = await storage.copyAvatar('900001-1.png', 900001);
+    return { cleanup, copy: typeof copy === 'string' ? copy : 'copied', sent };
+  `);
+  for (const url of [
+    'http://testref.supabase.co', 'https://example.com', 'https://testref.supabase.co.example.com',
+    'https://testref.supabase.co:8443', 'https://user@testref.supabase.co', 'https://supabase.co',
+  ]) {
+    const r = await run(url);
+    assert.deepEqual([r.copy, r.sent], ['misconfigured', []], url);
+  }
+  for (const url of [PROJECT, `${PROJECT}/`, 'https://testref.storage.supabase.co']) {
+    const r = await run(url);
+    assert.equal(r.sent.length, 2, url);
+    assert.ok(r.sent.every((to: string) => to.startsWith(new URL(url).origin)), url);
+  }
+});
+
+test('avatars: a maximum-size hostile picture is handled without stalling the server', async () => {
+  await withStorage(3986, {}, async ({ base, join }) => {
+    const ann = account(base, await join('hostile'));
+    let previous: string | null = null;
+    for (const picture of [
+      nested('data:image/png,', 2000), nested('data:image/png,', 5000),
+      ('data:image/png,' + '/storage/v1/'.repeat(125_000)).slice(0, 1_500_000),
+    ]) {
+      const started = Date.now();
+      const r: Awaited<ReturnType<typeof call>> = await ann.patch({ avatarUrl: picture, previousAvatarUrl: previous });
+      assert.equal(r.status, 200);
+      assert.ok(Date.now() - started < 3000, `took ${Date.now() - started} ms`);
+      previous = picture;
+    }
+    assert.equal(await status(`${base}/api/health`), 200);
+  });
+});
+
+test('avatars: a SUPABASE_URL that differs from VITE_SUPABASE_URL is an explicit error', async () => {
+  const run = (env: Record<string, string>) => probe({ DATABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: 'secret-key-value', ...env }, `
+    const file = '${PROJECT}/storage/v1/object/public/avatars/900001-1.png';
+    const copy = await storage.copyAvatar('900001-1.png', 900001);
+    const cleanup = await storage.removeOldAvatar(file, 900001);
+    return { copy: typeof copy === 'string' ? copy : 'copied', cleanup, sent, logged };
+  `);
+  for (const env of [
+    { VITE_SUPABASE_URL: 'https://otherref.supabase.co' },
+    { VITE_SUPABASE_URL: 'not a url' },
+    { SUPABASE_URL: '', VITE_SUPABASE_URL: PROJECT },
+  ]) {
+    const r = await run(env);
+    assert.deepEqual([r.copy, r.cleanup, r.sent], ['misconfigured', 'failed', []], JSON.stringify(env));
+    const log = r.logged.join('\n');
+    assert.match(log, /Avatar storage is misconfigured: (VITE_)?SUPABASE_URL/);
+    assert.ok(!log.includes('secret-key-value'));
+  }
+  for (const VITE_SUPABASE_URL of ['', PROJECT, `${PROJECT}/`, 'HTTPS://TESTREF.supabase.co:443']) {
+    const r = await run({ VITE_SUPABASE_URL });
+    assert.equal(r.sent.length, 2, VITE_SUPABASE_URL);
+  }
+});
+
+test('avatars: a failed copy is reported for what it is and deletes nothing', async () => {
+  await withStorage(3988, {}, async ({ store, base, join }) => {
+    const ann = account(base, await join('copyfail'));
+    const active: string = (await ann.save(store.upload(ann.id, 1))).json.user.avatarUrl;
+    const deletedBefore = store.deleted.length;
+    const upload = store.upload(ann.id, 2);
+
+    const gone = /no longer exists/;
+    const broken = /not available right now/;
+    const retry = /Could not store the picture/;
+    const cases: [string, number, object, number, RegExp][] = [
+      ['missing source', 400, NO_SUCH_KEY, 409, gone],
+      ['missing source, older form', 400, { statusCode: '404', error: 'not_found', message: 'Object not found' }, 409, gone],
+      ['missing source, HTTP 404', 404, NO_SUCH_KEY, 409, gone],
+      ['bare HTTP 400', 400, {}, 503, retry],
+      ['invalid request', 400, { statusCode: '400', code: 'InvalidRequest', error: 'InvalidRequest', message: 'detail-x' }, 503, retry],
+      ['another 404', 400, { statusCode: '404', error: 'not_found', message: 'detail-x' }, 503, retry],
+      ['server error', 500, { statusCode: '500', code: 'InternalError', message: 'detail-x' }, 503, retry],
+      ['rejected key', 400, { statusCode: '403', error: 'Unauthorized', message: 'detail-x' }, 503, broken],
+      ['invalid JWT', 400, { statusCode: '400', code: 'InvalidJWT', error: 'InvalidJWT', message: 'detail-x' }, 503, broken],
+      ['HTTP 401', 401, { message: 'detail-x' }, 503, broken],
+      ['no such bucket', 400, { statusCode: '404', code: 'NoSuchBucket', error: 'Bucket not found', message: 'Bucket not found' }, 503, broken],
+    ];
+    const check = async (label: string, status: number, message: RegExp) => {
+      const r = await ann.save(upload);
+      assert.equal(r.status, status, label);
+      assert.match(r.json.error, message, label);
+      assert.doesNotMatch(JSON.stringify(r.json), /detail-x|test-service-key|Bucket|JWT/, label);
+      assert.equal(await ann.current(), active, label);
+      assert.ok(store.objects.has(objectName(active)), label);
+      assert.equal(store.deleted.length, deletedBefore, label);
+    };
+    for (const [label, replyStatus, body, status, message] of cases) {
+      store.state.copyReply = { status: replyStatus, body };
+      await check(label, status, message);
+    }
+    store.state.copyReply = null;
+    store.state.copyDelayMs = 4500;
+    await check('timeout', 504, /took too long/);
+  });
+});
+
+/** On Vercel a database is required to start; this one is never contacted by `copyAvatar`. */
+const onVercel = (env: Record<string, string>) => probe({
+  VERCEL: '1', DATABASE_URL: 'postgresql://probe@127.0.0.1:1/none', SUPABASE_SERVICE_ROLE_KEY: 'secret-key-value',
+  VITE_SUPABASE_URL: PROJECT, ...env,
+}, `
+  const copy = await storage.copyAvatar('900001-1.png', 900001);
+  return { copy: typeof copy === 'string' ? copy : 'copied', sent, logged };
+`);
+
+test('avatars: on Vercel the key is used only when both project URLs are present and agree', async () => {
+  const cases: [Record<string, string>, RegExp][] = [
+    [{ VITE_SUPABASE_URL: '' }, /VITE_SUPABASE_URL is missing/],
+    [{ SUPABASE_URL: '' }, /SUPABASE_URL is missing/],
+    [{ SUPABASE_URL: '', VITE_SUPABASE_URL: '' }, /SUPABASE_URL is missing/],
+    [{ VITE_SUPABASE_URL: 'https://otherref.supabase.co' }, /does not match/],
+    [{ VITE_SUPABASE_URL: 'http://testref.supabase.co' }, /VITE_SUPABASE_URL is not https/],
+    [{ VITE_SUPABASE_URL: 'https://user@testref.supabase.co' }, /VITE_SUPABASE_URL is not https/],
+    [{ VITE_SUPABASE_URL: 'not a url' }, /VITE_SUPABASE_URL is not https/],
+    [{ SUPABASE_URL: 'http://testref.supabase.co' }, /SUPABASE_URL is not https/],
+  ];
+  for (const [env, problem] of cases) {
+    const r = await onVercel(env);
+    assert.deepEqual([r.copy, r.sent], ['misconfigured', []], JSON.stringify(env));
+    const log = r.logged.join('\n');
+    assert.match(log, problem, JSON.stringify(env));
+    assert.doesNotMatch(log, /secret-key-value|testref|otherref|not a url/, JSON.stringify(env));
+  }
+  for (const VITE_SUPABASE_URL of [PROJECT, `${PROJECT}/`]) {
+    const r = await onVercel({ VITE_SUPABASE_URL });
+    assert.deepEqual([r.copy, r.sent.length], ['copied', 1], VITE_SUPABASE_URL);
+  }
+  // Off Vercel the client's variable may be absent, and without a key nothing is required
+  assert.equal((await onVercel({ VERCEL: '', DATABASE_URL: '', VITE_SUPABASE_URL: '' })).copy, 'copied');
+  assert.equal((await onVercel({ SUPABASE_SERVICE_ROLE_KEY: '', VITE_SUPABASE_URL: '' })).copy, 'unchecked');
+});
+
+test('avatars: on Vercel a missing VITE_SUPABASE_URL answers 503 and keeps the picture', { skip: !db }, async () => {
+  await withDatabase('vercel_config', async (url) => {
+    for (const [port, vite, expected] of [[3990, '', 503], [3992, PROJECT, 200]] as const) {
+      await withStorage(port, { DATABASE_URL: url, VERCEL: '1', VITE_SUPABASE_URL: vite }, async ({ base, store, join }) => {
+        const ann = account(base, await join(`vercel${port}`));
+        const r = await ann.save(store.upload(ann.id, 1));
+        assert.equal(r.status, expected, JSON.stringify(r.json));
+        if (expected === 503) {
+          assert.equal(r.json.error, 'Picture storage is not available right now.');
+          assert.equal(await ann.current(), null);
+          assert.equal(store.state.keys.size, 0);
+        }
+      });
+    }
+  });
 });

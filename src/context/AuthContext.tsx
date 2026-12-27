@@ -9,6 +9,7 @@ import {
   logoutUser,
   upgradeSession,
   updateUserProfile,
+  type ProfileUpdate,
   AuthApiError,
 } from "../lib/authApi";
 
@@ -72,7 +73,8 @@ interface AuthContextType {
     name?: string | null;
     avatarUrl?: string | null;
     profilePicture?: string | null;
-  }) => Promise<boolean>;
+    previousAvatarUrl?: string | null;
+  }, onFail?: (status?: number) => void) => Promise<ProfileUpdate | null>;
   logout: () => void;
   signOutFailed: boolean;
 }
@@ -290,24 +292,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     name?: string | null;
     avatarUrl?: string | null;
     profilePicture?: string | null;
-  }): Promise<boolean> => {
-    if (!token) return false;
+    previousAvatarUrl?: string | null;
+  }, onFail?: (status?: number) => void): Promise<ProfileUpdate | null> => {
+    if (!token) return null;
     setIsSubmitting(true);
     setError(null);
     // Show the new name and picture at once, put the old ones back if the save fails
     const previous = user;
     setUser((u) => u && ({ ...u, ...payload }) as typeof u);
     try {
-      const updatedUser = await updateUserProfile(payload);
+      const saved = await updateUserProfile(payload);
       // A save that ends after sign-out must not bring the user back
-      setUser((u) => u && updatedUser);
-      return true;
+      setUser((u) => u && saved.user);
+      return saved;
     } catch (err: unknown) {
       const message =
         err instanceof AuthApiError ? err.message : "Failed to update profile settings.";
       setUser((u) => u && previous);
       setError(message);
-      return false;
+      onFail?.(err instanceof AuthApiError ? err.status : undefined);
+      return null;
     } finally {
       setIsSubmitting(false);
     }

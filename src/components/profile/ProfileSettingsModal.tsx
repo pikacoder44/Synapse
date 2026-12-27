@@ -21,6 +21,7 @@ import {
 import { hsbToCss } from "../../games/not-color-blind/color";
 import { useAuth } from "../../context/AuthContext";
 import { createClient } from "@supabase/supabase-js";
+import { avatarFileName } from "@/lib/avatarSwap";
 
 const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
@@ -29,8 +30,7 @@ const supabase = createClient(
 
 async function uploadAvatar(file: File, userId: string | number): Promise<string | null> {
   try {
-    const fileExt = file.name.split('.').pop();
-    const filePath = `${userId}-${Date.now()}.${fileExt}`;
+    const filePath = avatarFileName(userId, file.name);
 
     const { error: uploadError } = await supabase.storage
       .from('avatars')
@@ -46,37 +46,6 @@ async function uploadAvatar(file: File, userId: string | number): Promise<string
   } catch (error) {
     console.error('Error uploading avatar to Supabase storage:', error);
     return null;
-  }
-}
-
-async function deleteAvatarFromStorage(publicUrl: string): Promise<boolean> {
-  try {
-    const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-    const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-
-    if (!supabaseUrl || !supabaseAnonKey || !publicUrl) return false;
-
-    // Extract file path from Supabase storage public URL
-    // URL structure: .../storage/v1/object/public/avatars/FILENAME.jpg
-    const urlParts = publicUrl.split('/avatars/');
-    if (urlParts.length < 2) return false; // Not a Supabase bucket URL (e.g., Google or DiceBear URL)
-
-    const filePath = decodeURIComponent(urlParts[1]);
-    const supabase = createClient(supabaseUrl, supabaseAnonKey);
-
-    const { error } = await supabase.storage
-      .from('avatars')
-      .remove([filePath]);
-
-    if (error) {
-      console.error('Error removing file from storage:', error);
-      return false;
-    }
-
-    return true;
-  } catch (error) {
-    console.error('Failed to delete avatar file:', error);
-    return false;
   }
 }
 
@@ -233,20 +202,12 @@ const ProfileSettingsModalContent: React.FC<{ onClose: () => void }> = ({ onClos
     }
   }
 
-  // 2. If user removed their avatar (or picked a non-bucket image), 
-  // delete the old stored file from Supabase if it belonged to our bucket
-  const previousAvatar = user.avatarUrl || user.profilePicture;
-  if (previousAvatar && previousAvatar !== finalAvatarUrl) {
-    if (previousAvatar.includes('/storage/v1/object/public/avatars/')) {
-      await deleteAvatarFromStorage(previousAvatar);
-    }
-  }
-
-  // 3. Persist the updated avatar URL to your backend API
+  // 2. Persist the updated avatar URL to your backend API
   const ok = await updateProfile({
     name: displayName.trim() || null,
     avatarUrl: finalAvatarUrl || null,
     profilePicture: finalAvatarUrl || null,
+    previousAvatarUrl: user.avatarUrl || user.profilePicture || null,
   });
 
   setIsUploading(false);

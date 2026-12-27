@@ -14,7 +14,7 @@ import {
 } from "@/lib/notColorBlindApi";
 import { hsbToCss } from "@/games/not-color-blind/color";
 import { useAuth } from "@/context/AuthContext";
-import { swapAvatar } from "@/lib/avatarSwap";
+import { avatarFileName, saveFailureMessage, swapAvatar } from "@/lib/avatarSwap";
 import { createClient } from "@supabase/supabase-js";
 
 // ── Supabase helpers (kept identical to ProfileSettingsModal) ──────────────
@@ -25,8 +25,7 @@ const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY || import.meta.env.VI
 async function uploadAvatar(file: File, userId: string | number): Promise<string | null> {
   try {
     const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, supabaseKey);
-    const fileExt = file.name.split(".").pop();
-    const filePath = `${userId}-${Date.now()}.${fileExt}`;
+    const filePath = avatarFileName(userId, file.name);
 
     const { error: uploadError } = await supabase.storage
       .from("avatars")
@@ -39,32 +38,6 @@ async function uploadAvatar(file: File, userId: string | number): Promise<string
   } catch (error) {
     console.error("Error uploading avatar to Supabase storage:", error);
     return null;
-  }
-}
-
-async function deleteAvatarFromStorage(publicUrl: string): Promise<boolean> {
-  try {
-    const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-    const supabaseAnonKey = supabaseKey;
-
-    if (!supabaseUrl || !supabaseAnonKey || !publicUrl) return false;
-
-    // URL structure: .../storage/v1/object/public/avatars/FILENAME.jpg
-    const urlParts = publicUrl.split("/avatars/");
-    if (urlParts.length < 2) return false;
-
-    const filePath = decodeURIComponent(urlParts[1]);
-    const client = createClient(supabaseUrl, supabaseAnonKey);
-
-    const { error } = await client.storage.from("avatars").remove([filePath]);
-    if (error) {
-      console.error("Error removing file from storage:", error);
-      return false;
-    }
-    return true;
-  } catch (error) {
-    console.error("Failed to delete avatar file:", error);
-    return false;
   }
 }
 
@@ -216,19 +189,27 @@ function ProfilePageContent({ user, token, onBack, updateProfile, isSubmitting }
     setStatusMessage(null);
     setIsUploading(true);
 
-    const { status, url } = await swapAvatar({
+    let failure = saveFailureMessage(undefined, false);
+    const { status, url, cleanupFailed } = await swapAvatar({
       file: selectedFile,
       url: avatarUrl,
       previous: user.avatarUrl || user.profilePicture,
       upload: (file) => uploadAvatar(file, user.id),
-      save: (next) =>
-        updateProfile({ name: displayName.trim() || null, avatarUrl: next || null, profilePicture: next || null }),
-      remove: deleteAvatarFromStorage,
+      save: async (next) => {
+        const saved = await updateProfile(
+          {
+            name: displayName.trim() || null,
+            ...(next !== undefined && { avatarUrl: next, profilePicture: next, previousAvatarUrl: user.avatarUrl || user.profilePicture || null }),
+          },
+          (code) => { failure = saveFailureMessage(code, next !== undefined); },
+        );
+        return saved && { url: saved.user.avatarUrl ?? null, cleanupFailed: saved.avatarCleanup === "failed" };
+      },
     });
 
     setIsUploading(false);
     if (status === "upload-failed") {
-      setStatusMessage({ type: "error", text: "Failed to upload image to storage bucket." });
+      setStatusMessage({ type: "error", text: "Failed to upload the picture. Try again." });
       return;
     }
     // Also after a failed save: the file is already uploaded, so a retry must not upload it again
@@ -237,9 +218,11 @@ function ProfilePageContent({ user, token, onBack, updateProfile, isSubmitting }
     setPreviewUrl(url);
     const ok = status === "saved";
     setStatusMessage(
-      ok
+      cleanupFailed
+        ? { type: "error", text: "Profile updated, but an old picture file could not be deleted." }
+        : ok
         ? { type: "success", text: "Profile updated successfully!" }
-        : { type: "error", text: "Failed to update profile. Please try again." }
+        : { type: "error", text: failure }
     );
   };
 
