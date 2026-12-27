@@ -1,9 +1,21 @@
 import { Router, Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import pool from "../../db.js";
-import { UserRow, signToken, publicUser } from "./utils.js";
+import { UserRow, publicUser, isHttpUrl } from "./utils.js";
+import { endSessionCookie, revokeToken, startSession } from "../../session.js";
+import { rateLimit } from "../../middleware/rateLimit.js";
 
 const router = Router();
+
+const loginName = (req: Request) => String(req.body?.username ?? "").trim().toLowerCase().slice(0, 100);
+const registerLimit = rateLimit({ name: "register", max: 10, windowSeconds: 3600 });
+// Per address and account, then per address alone against spraying many names
+const loginLimits = [
+  rateLimit({ name: "login", max: 10, windowSeconds: 900, key: (req) => `${req.ip}:${loginName(req)}` }),
+  rateLimit({ name: "login-ip", max: 60, windowSeconds: 900 }),
+];
+// Compared against when there is no account, so both cases take the same time
+const NO_USER_HASH = bcrypt.hashSync("no-such-user", 12);
 
 // ---------------------------------------------------------------------------
 // POST /register
@@ -13,7 +25,7 @@ const router = Router();
  * Profile picture, name, and email are completely optional.
  * Body: { username: string, password: string, email?: string, name?: string, avatarUrl?: string }
  */
-router.post("/register", async (req: Request, res: Response): Promise<void> => {
+router.post("/register", registerLimit, async (req: Request, res: Response): Promise<void> => {
   const { username, password, email, name, avatarUrl } = req.body ?? {};
 
   // --- Validation ---
@@ -33,7 +45,7 @@ router.post("/register", async (req: Request, res: Response): Promise<void> => {
     });
     return;
   }
-  if (typeof password !== "string" || password.length < 4) {
+  if (typeof password !== "string" || password.length < 4 || password.length > 200) {
     res.status(400).json({ error: "Password must be at least 4 characters." });
     return;
   }
@@ -54,7 +66,7 @@ router.post("/register", async (req: Request, res: Response): Promise<void> => {
       : null;
 
   let cleanAvatarUrl: string | null = null;
-  if (typeof avatarUrl === "string" && avatarUrl.trim().length > 0) {
+  if (typeof avatarUrl === "string" && isHttpUrl(avatarUrl.trim())) {
     cleanAvatarUrl = avatarUrl.trim();
   }
 
@@ -70,9 +82,8 @@ router.post("/register", async (req: Request, res: Response): Promise<void> => {
     );
 
     const newUser = rows[0];
-    const token = signToken(newUser.id, newUser.username);
-
-    res.status(201).json({ token, user: publicUser(newUser) });
+    startSession(req, res, newUser.id, newUser.username);
+    res.status(201).json({ user: publicUser(newUser) });
   } catch (err: unknown) {
     const errObj = err as {
       code?: string;
@@ -101,10 +112,10 @@ router.post("/register", async (req: Request, res: Response): Promise<void> => {
  * Login with username OR email + password.
  * Body: { username: string, password: string }
  */
-router.post("/login", async (req: Request, res: Response): Promise<void> => {
+router.post("/login", ...loginLimits, async (req: Request, res: Response): Promise<void> => {
   const { username, password } = req.body ?? {};
 
-  if (typeof username !== "string" || typeof password !== "string") {
+  if (typeof username !== "string" || typeof password !== "string" || password.length > 200) {
     res
       .status(400)
       .json({ error: "Username/email and password are required." });
@@ -132,8 +143,7 @@ router.post("/login", async (req: Request, res: Response): Promise<void> => {
   }
 
   // Constant-time comparison to prevent user-enumeration via timing
-  const passwordToCheck =
-    user?.password ?? "$2a$12$invalidhashpadding000000000000000";
+  const passwordToCheck = user?.password ?? NO_USER_HASH;
   const passwordMatch = await bcrypt.compare(password, passwordToCheck);
 
   if (!user || !passwordMatch) {
@@ -141,8 +151,35 @@ router.post("/login", async (req: Request, res: Response): Promise<void> => {
     return;
   }
 
-  const token = signToken(user.id, user.username);
-  res.status(200).json({ token, user: publicUser(user) });
+  startSession(req, res, user.id, user.username);
+  res.status(200).json({ user: publicUser(user) });
+});
+
+// ---------------------------------------------------------------------------
+// POST /logout and POST /session
+// ---------------------------------------------------------------------------
+router.post("/logout", async (req: Request, res: Response): Promise<void> => {
+  if (req.sessionToken) await revokeToken(req.sessionToken);
+  endSessionCookie(req, res);
+  res.status(204).end();
+});
+
+/** Moves a signed-in browser from the old stored Bearer token to the cookie, then retires that token. */
+router.post("/session", async (req: Request, res: Response): Promise<void> => {
+  // Only a pre-cookie token, and only for the time it had left: an exchange must never extend a session
+  const { jti, exp } = req.user ?? {};
+  if (!req.sessionToken || !req.headers.authorization || jti || !exp) {
+    res.status(401).json({ error: "Not authenticated." });
+    return;
+  }
+  const { rows } = await pool.query<UserRow>("SELECT * FROM users WHERE id = $1", [req.user!.userId]);
+  if (!rows[0]) {
+    res.status(401).json({ error: "Not authenticated." });
+    return;
+  }
+  await revokeToken(req.sessionToken);
+  startSession(req, res, rows[0].id, rows[0].username, Math.max(1, exp - Math.floor(Date.now() / 1000)));
+  res.status(200).json({ user: publicUser(rows[0]) });
 });
 
 // ---------------------------------------------------------------------------
@@ -166,7 +203,8 @@ router.get("/me", async (req: Request, res: Response): Promise<void> => {
     const user = rows[0] as UserRow | undefined;
 
     if (!user) {
-      res.status(404).json({ error: "User not found." });
+      endSessionCookie(req, res);
+      res.status(401).json({ error: "Not authenticated." });
       return;
     }
 

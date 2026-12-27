@@ -1,7 +1,9 @@
 import { Router, Request, Response } from "express";
 import { OAuth2Client } from "google-auth-library";
 import pool from "../../db.js";
-import { UserRow, signToken, publicUser, sanitizeUsername } from "./utils.js";
+import { UserRow, publicUser, sanitizeUsername, LINK_REFUSED, emailToAdd } from "./utils.js";
+import { startSession } from "../../session.js";
+import { rateLimit } from "../../middleware/rateLimit.js";
 
 const router = Router();
 
@@ -18,7 +20,7 @@ const googleClient = new OAuth2Client(googleClientId);
 /**
  * Cryptographically verify Google OAuth ID token (or access token) and authenticate user.
  * Stores username, name, avatar/profile picture, google_id, and other Google credentials.
- * Body: { credential?: string, access_token?: string, name?: string, email?: string }
+ * Body: { credential?: string, access_token?: string }
  */
 export async function handleGoogleAuth(req: Request, res: Response): Promise<void> {
   const { credential, access_token } = req.body ?? {};
@@ -77,13 +79,7 @@ export async function handleGoogleAuth(req: Request, res: Response): Promise<voi
         : null;
     } catch (tokenErr: unknown) {
       console.error("Google ID token verification failed:", tokenErr);
-      const tokenMsg =
-        tokenErr instanceof Error
-          ? tokenErr.message
-          : "Cryptographic verification failed.";
-      res
-        .status(401)
-        .json({ error: `Google token verification failed: ${tokenMsg}` });
+      res.status(401).json({ error: "Google token verification failed." });
       return;
     }
   } else if (access_token) {
@@ -94,10 +90,22 @@ export async function handleGoogleAuth(req: Request, res: Response): Promise<voi
     }
 
     try {
+      // An access token from any other site's Google sign-in must not sign anyone in here
+      const infoRes = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(access_token.trim())}`,
+        { signal: AbortSignal.timeout(8000) },
+      );
+      const info = (await infoRes.json().catch(() => ({}))) as { aud?: string };
+      if (!infoRes.ok || info.aud !== googleClientId) {
+        res.status(401).json({ error: "This Google sign-in was not issued for Synapse." });
+        return;
+      }
+
       const userinfoRes = await fetch(
         "https://www.googleapis.com/oauth2/v3/userinfo",
         {
           headers: { Authorization: `Bearer ${access_token.trim()}` },
+          signal: AbortSignal.timeout(8000),
         },
       );
 
@@ -146,13 +154,8 @@ export async function handleGoogleAuth(req: Request, res: Response): Promise<voi
     return;
   }
 
-  // Optional overrides from body if provided
-  if (!profileName && req.body.name) {
-    profileName = String(req.body.name).trim();
-  }
-  if (!profileEmail && req.body.email) {
-    profileEmail = String(req.body.email).trim().toLowerCase();
-  }
+  // Only Google's own answer is used; an unproved address is never stored or matched
+  if (!emailVerified) profileEmail = null;
 
   // Validate email format if Google returned an email
   if (profileEmail) {
@@ -182,6 +185,9 @@ export async function handleGoogleAuth(req: Request, res: Response): Promise<voi
           `[Google Auth] Refreshing existing user id=${user.id} (${user.username}). Incoming avatarUrl:`,
           avatarUrl,
         );
+        const added = await emailToAdd(user, profileEmail);
+        // "Verified" describes the stored address: a different provider address proves nothing about it
+        const proves = !!profileEmail && (added ?? user.email)?.toLowerCase() === profileEmail;
         const { rows: updatedRows } = await pool.query<UserRow>(
           `UPDATE users
            SET name = COALESCE($1, name),
@@ -197,8 +203,8 @@ export async function handleGoogleAuth(req: Request, res: Response): Promise<voi
           [
             profileName,
             avatarUrl,
-            profileEmail,
-            emailVerified,
+            added,
+            proves ? true : null,
             givenName,
             familyName,
             locale,
@@ -220,6 +226,10 @@ export async function handleGoogleAuth(req: Request, res: Response): Promise<voi
         [profileEmail],
       );
       user = emailRows[0];
+      if (user && !user.email_verified) {
+        res.status(409).json({ error: LINK_REFUSED });
+        return;
+      }
 
       // If existing user found by email, link their google_id, name, and verified status, but preserve custom avatar
       if (user) {
@@ -302,8 +312,8 @@ export async function handleGoogleAuth(req: Request, res: Response): Promise<voi
       return;
     }
 
-    const token = signToken(user.id, user.username);
-    res.status(200).json({ token, user: publicUser(user) });
+    startSession(req, res, user.id, user.username);
+    res.status(200).json({ user: publicUser(user) });
   } catch (err: unknown) {
     console.error("Google login error:", err);
     const errObj = err as {
@@ -332,16 +342,11 @@ export async function handleGoogleAuth(req: Request, res: Response): Promise<voi
       return;
     }
 
-    const exactReason =
-      errObj.message ||
-      (err instanceof Error
-        ? err.message
-        : "Failed to authenticate with Google.");
-    res.status(500).json({ error: exactReason });
+    res.status(500).json({ error: "Google sign-in failed. Try again." });
   }
 }
 
-router.post("/google", handleGoogleAuth);
-router.post("/", handleGoogleAuth);
+const limit = rateLimit({ name: "oauth", max: 30, windowSeconds: 900 });
+router.post("/google", limit, handleGoogleAuth);
 
 export default router;

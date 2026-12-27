@@ -14,6 +14,10 @@ export interface DbPool {
 }
 
 let pool: DbPool;
+let closePool: () => Promise<void> = async () => {};
+/** One dedicated connection, for work that must be a single transaction. Unset for the memory store. */
+let connectClient: (() => Promise<DbPool & { release: (destroy?: boolean) => void }>) | null = null;
+export const closeDb = () => closePool();
 
 const databaseUrl = process.env.DATABASE_URL || '';
 export const isPlaceholderUrl = !databaseUrl ||
@@ -58,6 +62,7 @@ if (isPlaceholderUrl) {
     elapsed_ms: number;
     rounds: any[];
     completed_at: string;
+    submission_id?: string | null;
   }
 
   const memoryUsers: MemoryUser[] = [
@@ -177,6 +182,7 @@ if (isPlaceholderUrl) {
         normalized.startsWith('CREATE TABLE') ||
         normalized.startsWith('CREATE INDEX') ||
         normalized.startsWith('CREATE UNIQUE INDEX') ||
+        normalized.startsWith('DO $$') ||
         normalized.startsWith('ALTER TABLE')
       ) {
         return { rows: [] };
@@ -404,9 +410,15 @@ if (isPlaceholderUrl) {
           elapsed_ms: Number(elapsed_ms ?? 0),
           rounds: Array.isArray(rounds) ? rounds : [],
           completed_at: new Date().toISOString(),
+          submission_id: values[7] ?? null,
         };
         memoryGameResults.push(newResult);
         return { rows: [newResult as unknown as T] };
+      }
+
+      if (normalized.includes('FROM game_results WHERE submission_id = $2')) {
+        const found = memoryGameResults.find((r) => r.user_id === Number(values[0]) && r.submission_id === values[1]);
+        return { rows: found ? [found as unknown as T] : [] };
       }
 
       // SELECT ... FROM game_results WHERE user_id = $1
@@ -681,8 +693,16 @@ if (isPlaceholderUrl) {
   // Real Supabase PostgreSQL Connection Pool
   const pgPool = new Pool({
     connectionString: process.env.DATABASE_URL,
-    ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false },
-    max: 10,
+    // Set DATABASE_CA to the provider's root certificate to verify the server
+    ssl:
+      process.env.DATABASE_SSL === 'false'
+        ? false
+        : process.env.DATABASE_CA
+          ? { ca: process.env.DATABASE_CA }
+          : { rejectUnauthorized: false },
+    // Each serverless instance has its own pool, so keep it small there
+    max: Number(process.env.DB_POOL_MAX) || (process.env.VERCEL ? 3 : 10),
+    query_timeout: 15_000,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
   });
@@ -692,6 +712,8 @@ if (isPlaceholderUrl) {
   });
 
   pool = pgPool;
+  closePool = () => pgPool.end();
+  connectClient = () => pgPool.connect();
 }
 
 /**
@@ -721,13 +743,58 @@ export async function checkDbHealth(): Promise<{
   }
 }
 
-/**
- * Bootstrap: create and migrate tables idempotently.
- * Called once on server start.
- */
-export async function initDb(): Promise<void> {
+/** What the database already has, so an applied change is not run (and does not lock) again. */
+async function readSchema(db: DbPool) {
+  const columns = (await db.query(
+    `SELECT table_name, column_name, data_type, is_nullable FROM information_schema.columns WHERE table_schema = current_schema()`,
+  )).rows;
+  const indexes = (await db.query(`SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()`)).rows;
+  const secured = (await db.query(
+    `SELECT relname FROM pg_class WHERE relrowsecurity AND relnamespace = current_schema()::regnamespace`,
+  )).rows;
+  const check = (await db.query(
+    `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+     WHERE conname = 'not_color_blind_scores_score_check' AND connamespace = current_schema()::regnamespace`,
+  )).rows[0];
+  return {
+    tables: new Set(columns.map((c) => c.table_name)),
+    columnTypes: new Map(columns.map((c) => [`${c.table_name}.${c.column_name}`, c.data_type])),
+    requiredColumns: new Set(columns.filter((c) => c.is_nullable === 'NO').map((c) => `${c.table_name}.${c.column_name}`)),
+    indexes: new Set(indexes.map((i) => i.indexname)),
+    secured: new Set(secured.map((r) => r.relname)),
+    scoreCheck: check?.def as string | undefined,
+  };
+}
+
+/** A step whose failure must not undo the rest of the transaction. */
+async function optionally(db: DbPool, step: () => Promise<void>) {
+  await db.query('SAVEPOINT optional_step');
+  try {
+    await step();
+    await db.query('RELEASE SAVEPOINT optional_step');
+  } catch (err: unknown) {
+    // Lock timeout, statement timeout, deadlock: the step can work later, so init has not succeeded
+    if (['55P03', '57014', '40P01'].includes((err as { code?: string }).code ?? '')) throw err;
+    await db.query('ROLLBACK TO SAVEPOINT optional_step');
+    console.warn('Optional schema step skipped:', (err as Error).message);
+  }
+}
+
+async function bootstrap(db: DbPool): Promise<void> {
+  const schema = await readSchema(db);
+  const run = async (sql: string) => {
+    const table = /^\s*CREATE TABLE IF NOT EXISTS (\w+)/.exec(sql)?.[1];
+    const column = /^\s*ALTER TABLE (\w+) ADD COLUMN IF NOT EXISTS (\w+)/.exec(sql);
+    const index = /^\s*CREATE (?:UNIQUE )?INDEX IF NOT EXISTS (\w+)/.exec(sql)?.[1];
+    const applied =
+      (table && schema.tables.has(table)) ||
+      (column && schema.columnTypes.has(`${column[1]}.${column[2]}`)) ||
+      (index && schema.indexes.has(index));
+    if (!applied) await db.query(sql);
+  };
+
   // 1. Users table
-  await pool.query(`
+  await run(`
     CREATE TABLE IF NOT EXISTS users (
       id             SERIAL      PRIMARY KEY,
       username       TEXT        NOT NULL UNIQUE,
@@ -746,58 +813,54 @@ export async function initDb(): Promise<void> {
   `);
 
   // Non-destructive column additions in case table pre-exists
-  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT;`);
-  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;`);
-  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS google_id TEXT;`);
-  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS github_id TEXT;`);
-  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;`);
-  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN DEFAULT FALSE;`);
-  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS given_name TEXT;`);
-  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS family_name TEXT;`);
-  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS locale TEXT;`);
-  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();`);
-  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_history_public BOOLEAN DEFAULT TRUE;`);
+  await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT;`);
+  await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;`);
+  await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS google_id TEXT;`);
+  await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS github_id TEXT;`);
+  await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;`);
+  await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN DEFAULT FALSE;`);
+  await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS given_name TEXT;`);
+  await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS family_name TEXT;`);
+  await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS locale TEXT;`);
+  await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();`);
+  await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_history_public BOOLEAN DEFAULT TRUE;`);
   
   // Make password nullable for OAuth/Google users
-  try {
-    await pool.query(`ALTER TABLE users ALTER COLUMN password DROP NOT NULL;`);
-  } catch {
-    // Ignore if already nullable or unsupported
+  if (schema.requiredColumns.has('users.password')) {
+    await db.query(`ALTER TABLE users ALTER COLUMN password DROP NOT NULL;`);
   }
 
   // Ensure avatar_url is explicitly TEXT (not VARCHAR(255)) so base64 uploads never truncate
-  try {
-    await pool.query(`ALTER TABLE users ALTER COLUMN avatar_url TYPE TEXT;`);
-  } catch {
-    // Ignore if already TEXT or unsupported
+  if (schema.columnTypes.has('users.avatar_url') && schema.columnTypes.get('users.avatar_url') !== 'text') {
+    await db.query(`ALTER TABLE users ALTER COLUMN avatar_url TYPE TEXT;`);
   }
 
   // Case-insensitive unique indexes
-  await pool.query(`
+  await run(`
     CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower_idx
       ON users (LOWER(username));
   `);
 
-  await pool.query(`
+  await run(`
     CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_idx
       ON users (LOWER(email))
       WHERE email IS NOT NULL;
   `);
 
-  await pool.query(`
+  await run(`
     CREATE UNIQUE INDEX IF NOT EXISTS users_google_id_idx
       ON users (google_id)
       WHERE google_id IS NOT NULL;
   `);
 
-  await pool.query(`
+  await run(`
     CREATE UNIQUE INDEX IF NOT EXISTS users_github_id_idx
       ON users (github_id)
       WHERE github_id IS NOT NULL;
   `);
 
   // 2. Game results / scores table for ScaleGuess
-  await pool.query(`
+  await run(`
     CREATE TABLE IF NOT EXISTS game_results (
       id             SERIAL           PRIMARY KEY,
       user_id        INTEGER          REFERENCES users(id) ON DELETE CASCADE,
@@ -812,22 +875,22 @@ export async function initDb(): Promise<void> {
   `);
 
   // Non-destructive column addition for existing tables
-  await pool.query(`ALTER TABLE game_results ADD COLUMN IF NOT EXISTS elapsed_ms INTEGER NOT NULL DEFAULT 0;`);
+  await run(`ALTER TABLE game_results ADD COLUMN IF NOT EXISTS elapsed_ms INTEGER NOT NULL DEFAULT 0;`);
 
-  await pool.query(`
+  await run(`
     CREATE INDEX IF NOT EXISTS game_results_user_id_idx ON game_results (user_id);
   `);
 
-  await pool.query(`
+  await run(`
     CREATE INDEX IF NOT EXISTS game_results_date_idx ON game_results (date);
   `);
 
-  await pool.query(`
+  await run(`
     CREATE INDEX IF NOT EXISTS game_results_total_score_idx ON game_results (total_score DESC);
   `);
 
   // 3. Puzzle items catalog
-  await pool.query(`
+  await run(`
     CREATE TABLE IF NOT EXISTS puzzle_items (
       id                        TEXT             PRIMARY KEY,
       name                      TEXT             NOT NULL,
@@ -842,12 +905,12 @@ export async function initDb(): Promise<void> {
     );
   `);
 
-  await pool.query(`
+  await run(`
     CREATE INDEX IF NOT EXISTS puzzle_items_category_idx ON puzzle_items (category);
   `);
 
   // 4. Puzzles pairings
-  await pool.query(`
+  await run(`
     CREATE TABLE IF NOT EXISTS puzzles (
       id                TEXT        PRIMARY KEY,
       reference_item_id TEXT        NOT NULL REFERENCES puzzle_items(id) ON DELETE CASCADE,
@@ -859,23 +922,23 @@ export async function initDb(): Promise<void> {
     );
   `);
 
-  await pool.query(`
+  await run(`
     CREATE INDEX IF NOT EXISTS puzzles_category_idx ON puzzles (category);
   `);
 
-  await pool.query(`
+  await run(`
     CREATE INDEX IF NOT EXISTS puzzles_active_date_idx ON puzzles (active_date);
   `);
 
-  await pool.query(`
+  await run(`
     CREATE INDEX IF NOT EXISTS puzzles_puzzle_type_idx ON puzzles (puzzle_type);
   `);
 
   // 5. Not Color Blind game scores (5-round matches, score up to 500)
-  await pool.query(`
+  await run(`
     CREATE TABLE IF NOT EXISTS not_color_blind_scores (
       id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-      user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+      user_id UUID,
       player_name TEXT NOT NULL DEFAULT 'Anonymous',
       score INT NOT NULL CHECK (score >= 0 AND score <= 500),
       target_hsb JSONB NOT NULL,
@@ -886,32 +949,25 @@ export async function initDb(): Promise<void> {
   `);
 
   // Migrate existing check constraint if table was created with score <= 100
-  try {
-    await pool.query(`
-      DO $$
-      BEGIN
-        ALTER TABLE not_color_blind_scores DROP CONSTRAINT IF EXISTS not_color_blind_scores_score_check;
-        ALTER TABLE not_color_blind_scores ADD CONSTRAINT not_color_blind_scores_score_check CHECK (score >= 0 AND score <= 500);
-      EXCEPTION
-        WHEN others THEN NULL;
-      END $$;
-    `);
-  } catch {
-    // Non-fatal if permission restricted or table missing
+  if (!schema.scoreCheck?.includes('500')) {
+    await optionally(db, async () => {
+      await db.query(`ALTER TABLE not_color_blind_scores DROP CONSTRAINT IF EXISTS not_color_blind_scores_score_check;`);
+      await db.query(`ALTER TABLE not_color_blind_scores ADD CONSTRAINT not_color_blind_scores_score_check CHECK (score >= 0 AND score <= 500);`);
+    });
   }
 
-  await pool.query(`
+  await run(`
     CREATE INDEX IF NOT EXISTS idx_ncb_scores_leaderboard 
       ON not_color_blind_scores (score DESC, time_taken_seconds ASC, created_at ASC);
   `);
 
-  await pool.query(`
+  await run(`
     CREATE INDEX IF NOT EXISTS idx_ncb_scores_user 
       ON not_color_blind_scores (user_id);
   `);
 
   // 6. Human Benchmark reaction scores (5-round reaction speed test)
-  await pool.query(`
+  await run(`
     CREATE TABLE IF NOT EXISTS human_benchmark_scores (
       id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
       user_id TEXT,
@@ -922,19 +978,57 @@ export async function initDb(): Promise<void> {
     );
   `);
 
-  await pool.query(`
+  await run(`
     CREATE INDEX IF NOT EXISTS idx_hb_scores_leaderboard 
       ON human_benchmark_scores (average_reaction_ms ASC, created_at ASC);
   `);
 
-  await pool.query(`
+  await run(`
     CREATE INDEX IF NOT EXISTS idx_hb_scores_user 
       ON human_benchmark_scores (user_id);
   `);
 
+  // Additive only. NCB's original user_id is a UUID and cannot hold this app's integer ids.
+  await run(`ALTER TABLE not_color_blind_scores ADD COLUMN IF NOT EXISTS app_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;`);
+  await run(`CREATE INDEX IF NOT EXISTS idx_ncb_scores_app_user ON not_color_blind_scores (app_user_id);`);
+
+  // One match is stored once, however many times it is sent
+  await run(`ALTER TABLE game_results ADD COLUMN IF NOT EXISTS submission_id TEXT;`);
+  await run(`ALTER TABLE not_color_blind_scores ADD COLUMN IF NOT EXISTS submission_id TEXT;`);
+  await run(`ALTER TABLE human_benchmark_scores ADD COLUMN IF NOT EXISTS submission_id TEXT;`);
+  await run(`CREATE UNIQUE INDEX IF NOT EXISTS game_results_submission_idx ON game_results (user_id, submission_id);`);
+  await run(`CREATE UNIQUE INDEX IF NOT EXISTS ncb_scores_submission_idx ON not_color_blind_scores (app_user_id, submission_id);`);
+  await run(`CREATE UNIQUE INDEX IF NOT EXISTS hb_scores_submission_idx ON human_benchmark_scores (user_id, submission_id);`);
+
+  await run(`
+    CREATE TABLE IF NOT EXISTS revoked_sessions (
+      token_hash TEXT PRIMARY KEY,
+      expires_at TIMESTAMPTZ NOT NULL
+    );
+  `);
+  await run(`
+    CREATE TABLE IF NOT EXISTS rate_limits (
+      key          TEXT        NOT NULL,
+      window_start BIGINT      NOT NULL,
+      count        INTEGER     NOT NULL,
+      expires_at   TIMESTAMPTZ NOT NULL,
+      PRIMARY KEY (key, window_start)
+    );
+  `);
+
+  // Supabase exposes public tables to the publishable key. With RLS on and no policy, only the
+  // table owner (this server) can read or write them.
+  for (const table of [
+    'users', 'game_results', 'puzzle_items', 'puzzles', 'not_color_blind_scores',
+    'human_benchmark_scores', 'revoked_sessions', 'rate_limits',
+  ]) {
+    // ALTER takes an exclusive lock, so skip it on every start after the first
+    if (!schema.secured.has(table)) await db.query(`ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;`);
+  }
+
   // 6. Seed initial puzzle items and pairings if table is empty
-  try {
-    const { rows: existingRows } = await pool.query('SELECT count(*)::int as count FROM puzzle_items');
+  await optionally(db, async () => {
+    const { rows: existingRows } = await db.query('SELECT count(*)::int as count FROM puzzle_items');
     const count = Number(existingRows?.[0]?.count ?? 0);
     if (count === 0) {
       console.log('📦 Seeding initial puzzle items & pairings into database...');
@@ -956,7 +1050,7 @@ export async function initDb(): Promise<void> {
         const puzzleSets = JSON.parse(fs.readFileSync(setsPath, 'utf-8'));
 
         for (const it of items) {
-          await pool.query(
+          await db.query(
             `INSERT INTO puzzle_items (id, name, category, actual_measurement_meters, axis, svg_url, view_box, source)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
              ON CONFLICT (id) DO UPDATE SET
@@ -982,7 +1076,7 @@ export async function initDb(): Promise<void> {
         }
 
         for (const p of puzzleSets) {
-          await pool.query(
+          await db.query(
             `INSERT INTO puzzles (id, reference_item_id, target_item_id, category, puzzle_type, active_date)
              VALUES ($1, $2, $3, $4, $5, $6)
              ON CONFLICT (id) DO UPDATE SET
@@ -1004,11 +1098,35 @@ export async function initDb(): Promise<void> {
         console.log(`✅ Automatically seeded ${items.length} items & ${puzzleSets.length} puzzles into database.`);
       }
     }
-  } catch (err: any) {
-    console.warn('Auto-seed warning:', err.message);
-  }
+  });
 
   console.log(`✅ Database tables & indexes verified (${isUsingMemoryStore ? 'In-Memory Mock' : 'Supabase PostgreSQL'}).`);
+}
+
+// Any fixed number: instances starting together take turns
+const SCHEMA_LOCK = 7_274_001;
+
+/**
+ * Create and migrate tables. Additive and safe to repeat. On PostgreSQL it is one transaction
+ * behind an advisory lock, which also works through a transaction pooler: all of it applies or none.
+ */
+export async function initDb(): Promise<void> {
+  if (!connectClient) return bootstrap(pool);
+  const client = await connectClient();
+  let failed = true;
+  try {
+    await client.query('BEGIN');
+    await client.query(`SET LOCAL lock_timeout = '5s'`);
+    await client.query(`SET LOCAL statement_timeout = '10s'`);
+    await client.query('SELECT pg_advisory_xact_lock($1)', [SCHEMA_LOCK]);
+    await bootstrap(client);
+    await client.query('COMMIT');
+    failed = false;
+  } finally {
+    // After a failure close the connection: it may be stuck in the transaction, holding the lock.
+    // Closing it rolls back.
+    client.release(failed);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1039,54 +1157,46 @@ export interface SaveNotColorBlindScoreInput {
   targetHsb: HsbColor;
   predictedHsb: HsbColor;
   timeTakenSeconds: number;
+  submissionId?: string | null;
 }
 
-const memoryNotColorBlindScores: NotColorBlindScoreRecord[] = [
-  {
-    id: 'a1111111-1111-4111-8111-111111111111',
-    user_id: null,
-    player_name: 'ChromaMaster',
-    score: 98,
-    target_hsb: { h: 210, s: 85, b: 90 },
-    predicted_hsb: { h: 211, s: 84, b: 89 },
-    time_taken_seconds: 3.42,
-    created_at: new Date(Date.now() - 3600000 * 2).toISOString(),
-  },
-  {
-    id: 'b2222222-2222-4222-8222-222222222222',
-    user_id: null,
-    player_name: 'SpectrumAce',
-    score: 95,
-    target_hsb: { h: 340, s: 75, b: 80 },
-    predicted_hsb: { h: 338, s: 76, b: 82 },
-    time_taken_seconds: 4.15,
-    created_at: new Date(Date.now() - 3600000 * 4).toISOString(),
-  },
-  {
-    id: 'c3333333-3333-4333-8333-333333333333',
-    user_id: null,
-    player_name: 'HueNinja',
-    score: 92,
-    target_hsb: { h: 120, s: 60, b: 70 },
-    predicted_hsb: { h: 124, s: 58, b: 72 },
-    time_taken_seconds: 5.01,
-    created_at: new Date(Date.now() - 3600000 * 8).toISOString(),
-  },
-];
+const memoryNotColorBlindScores: (NotColorBlindScoreRecord & { submission_id?: string | null })[] = [];
+
+const NCB_COLUMNS = `id, COALESCE(app_user_id::text, user_id::text) AS user_id, player_name, score,
+  target_hsb, predicted_hsb, time_taken_seconds, created_at`;
+
+const toNcbRecord = (row: any): NotColorBlindScoreRecord => ({
+  id: row.id,
+  user_id: row.user_id,
+  player_name: row.player_name,
+  score: row.score,
+  target_hsb: row.target_hsb,
+  predicted_hsb: row.predicted_hsb,
+  time_taken_seconds: Number(row.time_taken_seconds),
+  created_at: row.created_at,
+});
+
+const byNcbRank = (a: NotColorBlindScoreRecord, b: NotColorBlindScoreRecord) =>
+  b.score - a.score ||
+  a.time_taken_seconds - b.time_taken_seconds ||
+  new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+
+const newestFirst = (a: { created_at: string }, b: { created_at: string }) =>
+  new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
 
 export async function saveNotColorBlindScore(
   scoreData: SaveNotColorBlindScoreInput
 ): Promise<NotColorBlindScoreRecord> {
-  const userId =
-    scoreData.userId && String(scoreData.userId).trim().length > 0
-      ? String(scoreData.userId).trim()
-      : null;
+  const userId = scoreData.userId?.trim() || null;
   const playerName = scoreData.playerName?.trim() || 'Anonymous';
   const timeTaken = Number(Number(scoreData.timeTakenSeconds).toFixed(2));
   const score = Math.round(scoreData.score);
+  const dedupe = scoreData.submissionId ?? null;
 
   if (isUsingMemoryStore) {
-    const record: NotColorBlindScoreRecord = {
+    const existing = dedupe && memoryNotColorBlindScores.find((s) => s.user_id === userId && s.submission_id === dedupe);
+    if (existing) return existing;
+    const record = {
       id: crypto.randomUUID(),
       user_id: userId,
       player_name: playerName,
@@ -1095,141 +1205,57 @@ export async function saveNotColorBlindScore(
       predicted_hsb: scoreData.predictedHsb,
       time_taken_seconds: timeTaken,
       created_at: new Date().toISOString(),
+      submission_id: dedupe,
     };
     memoryNotColorBlindScores.push(record);
     return record;
   }
 
-  try {
-    const { rows } = await pool.query(
-      `INSERT INTO public.not_color_blind_scores (
-         user_id, player_name, score, target_hsb, predicted_hsb, time_taken_seconds
-       ) VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, user_id, player_name, score, target_hsb, predicted_hsb, time_taken_seconds, created_at`,
-      [
-        userId,
-        playerName,
-        score,
-        JSON.stringify(scoreData.targetHsb),
-        JSON.stringify(scoreData.predictedHsb),
-        timeTaken,
-      ]
-    );
-
-    const row = rows[0];
-    return {
-      id: row.id,
-      user_id: row.user_id,
-      player_name: row.player_name,
-      score: row.score,
-      target_hsb: typeof row.target_hsb === 'string' ? JSON.parse(row.target_hsb) : row.target_hsb,
-      predicted_hsb: typeof row.predicted_hsb === 'string' ? JSON.parse(row.predicted_hsb) : row.predicted_hsb,
-      time_taken_seconds: Number(row.time_taken_seconds),
-      created_at: row.created_at,
-    };
-  } catch (err) {
-    console.warn('PostgreSQL saveNotColorBlindScore failed, falling back to memory store:', (err as Error).message);
-    const fallbackRecord: NotColorBlindScoreRecord = {
-      id: crypto.randomUUID(),
-      user_id: userId,
-      player_name: playerName,
-      score,
-      target_hsb: scoreData.targetHsb,
-      predicted_hsb: scoreData.predictedHsb,
-      time_taken_seconds: timeTaken,
-      created_at: new Date().toISOString(),
-    };
-    memoryNotColorBlindScores.push(fallbackRecord);
-    return fallbackRecord;
-  }
+  // A failed write must reach the player as a failure, never a pretend save
+  const { rows } = await pool.query(
+    `INSERT INTO public.not_color_blind_scores (
+       app_user_id, player_name, score, target_hsb, predicted_hsb, time_taken_seconds, submission_id
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT DO NOTHING
+     RETURNING ${NCB_COLUMNS}`,
+    [userId, playerName, score, JSON.stringify(scoreData.targetHsb), JSON.stringify(scoreData.predictedHsb), timeTaken, dedupe]
+  );
+  if (rows[0]) return toNcbRecord(rows[0]);
+  const saved = await pool.query(
+    `SELECT ${NCB_COLUMNS} FROM public.not_color_blind_scores WHERE app_user_id = $1 AND submission_id = $2`,
+    [userId, dedupe]
+  );
+  return toNcbRecord(saved.rows[0]);
 }
 
-export async function getNotColorBlindLeaderboard(
-  limit = 50
-): Promise<NotColorBlindScoreRecord[]> {
+export async function getNotColorBlindLeaderboard(limit = 50): Promise<NotColorBlindScoreRecord[]> {
   const safeLimit = Math.max(1, Math.min(limit, 100));
+  if (isUsingMemoryStore) return [...memoryNotColorBlindScores].sort(byNcbRank).slice(0, safeLimit);
 
-  if (isUsingMemoryStore) {
-    return [...memoryNotColorBlindScores]
-      .sort((a, b) => {
-        if (b.score !== a.score) return b.score - a.score;
-        if (a.time_taken_seconds !== b.time_taken_seconds) return a.time_taken_seconds - b.time_taken_seconds;
-        return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-      })
-      .slice(0, safeLimit);
-  }
-
-  try {
-    const { rows } = await pool.query(
-      `SELECT id, user_id, player_name, score, target_hsb, predicted_hsb, time_taken_seconds, created_at
-       FROM public.not_color_blind_scores
-       ORDER BY score DESC, time_taken_seconds ASC, created_at ASC
-       LIMIT $1`,
-      [safeLimit]
-    );
-
-    return rows.map((row) => ({
-      id: row.id,
-      user_id: row.user_id,
-      player_name: row.player_name,
-      score: row.score,
-      target_hsb: typeof row.target_hsb === 'string' ? JSON.parse(row.target_hsb) : row.target_hsb,
-      predicted_hsb: typeof row.predicted_hsb === 'string' ? JSON.parse(row.predicted_hsb) : row.predicted_hsb,
-      time_taken_seconds: Number(row.time_taken_seconds),
-      created_at: row.created_at,
-    }));
-  } catch (err) {
-    console.warn('PostgreSQL getNotColorBlindLeaderboard failed, falling back to memory store:', (err as Error).message);
-    return [...memoryNotColorBlindScores]
-      .sort((a, b) => {
-        if (b.score !== a.score) return b.score - a.score;
-        if (a.time_taken_seconds !== b.time_taken_seconds) return a.time_taken_seconds - b.time_taken_seconds;
-        return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-      })
-      .slice(0, safeLimit);
-  }
+  const { rows } = await pool.query(
+    `SELECT ${NCB_COLUMNS} FROM public.not_color_blind_scores
+     ORDER BY score DESC, time_taken_seconds ASC, created_at ASC
+     LIMIT $1`,
+    [safeLimit]
+  );
+  return rows.map(toNcbRecord);
 }
 
-export async function getUserNotColorBlindScores(
-  userId: string,
-  limit = 10
-): Promise<NotColorBlindScoreRecord[]> {
+export async function getUserNotColorBlindScores(userId: string, limit = 10): Promise<NotColorBlindScoreRecord[]> {
   const safeLimit = Math.max(1, Math.min(limit, 100));
-
   if (isUsingMemoryStore) {
-    return memoryNotColorBlindScores
-      .filter((s) => s.user_id === userId)
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-      .slice(0, safeLimit);
+    return memoryNotColorBlindScores.filter((s) => s.user_id === userId).sort(newestFirst).slice(0, safeLimit);
   }
+  if (!/^\d{1,9}$/.test(userId)) return [];
 
-  try {
-    const { rows } = await pool.query(
-      `SELECT id, user_id, player_name, score, target_hsb, predicted_hsb, time_taken_seconds, created_at
-       FROM public.not_color_blind_scores
-       WHERE user_id = $1
-       ORDER BY created_at DESC
-       LIMIT $2`,
-      [userId, safeLimit]
-    );
-
-    return rows.map((row) => ({
-      id: row.id,
-      user_id: row.user_id,
-      player_name: row.player_name,
-      score: row.score,
-      target_hsb: typeof row.target_hsb === 'string' ? JSON.parse(row.target_hsb) : row.target_hsb,
-      predicted_hsb: typeof row.predicted_hsb === 'string' ? JSON.parse(row.predicted_hsb) : row.predicted_hsb,
-      time_taken_seconds: Number(row.time_taken_seconds),
-      created_at: row.created_at,
-    }));
-  } catch (err) {
-    console.warn('PostgreSQL getUserNotColorBlindScores failed, falling back to memory store:', (err as Error).message);
-    return memoryNotColorBlindScores
-      .filter((s) => s.user_id === userId)
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-      .slice(0, safeLimit);
-  }
+  const { rows } = await pool.query(
+    `SELECT ${NCB_COLUMNS} FROM public.not_color_blind_scores
+     WHERE app_user_id = $1
+     ORDER BY created_at DESC
+     LIMIT $2`,
+    [userId, safeLimit]
+  );
+  return rows.map(toNcbRecord);
 }
 
 // ---------------------------------------------------------------------------
@@ -1250,232 +1276,84 @@ export interface SaveHumanBenchmarkScoreInput {
   playerName?: string;
   averageReactionMs: number;
   rounds: number[];
+  submissionId?: string | null;
 }
 
-const memoryHumanBenchmarkScores: HumanBenchmarkScoreRecord[] = [
-  {
-    id: 'hb-champ-001',
-    user_id: null,
-    player_name: 'VoltReflex',
-    average_reaction_ms: 162,
-    rounds: [158, 164, 160, 165, 163],
-    created_at: new Date(Date.now() - 3600000 * 2).toISOString(),
-  },
-  {
-    id: 'hb-champ-002',
-    user_id: null,
-    player_name: 'SynapseStriker',
-    average_reaction_ms: 174,
-    rounds: [170, 178, 172, 175, 175],
-    created_at: new Date(Date.now() - 3600000 * 4).toISOString(),
-  },
-  {
-    id: 'hb-champ-003',
-    user_id: null,
-    player_name: 'NeuralFlash',
-    average_reaction_ms: 182,
-    rounds: [180, 185, 179, 184, 182],
-    created_at: new Date(Date.now() - 3600000 * 7).toISOString(),
-  },
-  {
-    id: 'hb-champ-004',
-    user_id: null,
-    player_name: 'ApexImpulse',
-    average_reaction_ms: 191,
-    rounds: [188, 195, 190, 192, 190],
-    created_at: new Date(Date.now() - 3600000 * 11).toISOString(),
-  },
-  {
-    id: 'hb-champ-005',
-    user_id: null,
-    player_name: 'ChronoTrigger',
-    average_reaction_ms: 204,
-    rounds: [200, 208, 202, 205, 205],
-    created_at: new Date(Date.now() - 3600000 * 16).toISOString(),
-  },
-  {
-    id: 'hb-champ-006',
-    user_id: null,
-    player_name: 'QuantumTwitch',
-    average_reaction_ms: 215,
-    rounds: [212, 218, 214, 216, 215],
-    created_at: new Date(Date.now() - 3600000 * 22).toISOString(),
-  },
-  {
-    id: 'hb-champ-007',
-    user_id: null,
-    player_name: 'CyberSynapse',
-    average_reaction_ms: 226,
-    rounds: [222, 230, 224, 228, 226],
-    created_at: new Date(Date.now() - 3600000 * 29).toISOString(),
-  },
-  {
-    id: 'hb-champ-008',
-    user_id: null,
-    player_name: 'OpticSurge',
-    average_reaction_ms: 238,
-    rounds: [234, 242, 236, 240, 238],
-    created_at: new Date(Date.now() - 3600000 * 37).toISOString(),
-  },
-  {
-    id: 'hb-champ-009',
-    user_id: null,
-    player_name: 'SwiftSynapse',
-    average_reaction_ms: 249,
-    rounds: [245, 252, 248, 251, 249],
-    created_at: new Date(Date.now() - 3600000 * 46).toISOString(),
-  },
-  {
-    id: 'hb-champ-010',
-    user_id: null,
-    player_name: 'RapidRetina',
-    average_reaction_ms: 262,
-    rounds: [258, 266, 260, 264, 262],
-    created_at: new Date(Date.now() - 3600000 * 56).toISOString(),
-  },
-];
+const memoryHumanBenchmarkScores: (HumanBenchmarkScoreRecord & { submission_id?: string | null })[] = [];
+
+const HB_COLUMNS = 'id, user_id, player_name, average_reaction_ms, rounds, created_at';
 
 export async function saveHumanBenchmarkScore(
   scoreData: SaveHumanBenchmarkScoreInput
 ): Promise<HumanBenchmarkScoreRecord> {
-  const userId =
-    scoreData.userId && String(scoreData.userId).trim().length > 0
-      ? String(scoreData.userId).trim()
-      : null;
+  const userId = scoreData.userId?.trim() || null;
   const playerName = scoreData.playerName?.trim() || 'Anonymous';
   const averageMs = Math.round(scoreData.averageReactionMs);
-  const rounds = Array.isArray(scoreData.rounds) ? scoreData.rounds.map((r) => Math.round(r)) : [];
+  const rounds = scoreData.rounds.map((r) => Math.round(r));
+  const dedupe = scoreData.submissionId ?? null;
 
   if (isUsingMemoryStore) {
-    const record: HumanBenchmarkScoreRecord = {
+    const existing = dedupe && memoryHumanBenchmarkScores.find((s) => s.user_id === userId && s.submission_id === dedupe);
+    if (existing) return existing;
+    const record = {
       id: crypto.randomUUID(),
       user_id: userId,
       player_name: playerName,
       average_reaction_ms: averageMs,
       rounds,
       created_at: new Date().toISOString(),
+      submission_id: dedupe,
     };
     memoryHumanBenchmarkScores.push(record);
     return record;
   }
 
-  try {
-    const { rows } = await pool.query(
-      `INSERT INTO public.human_benchmark_scores (
-         user_id, player_name, average_reaction_ms, rounds
-       ) VALUES ($1, $2, $3, $4)
-       RETURNING id, user_id, player_name, average_reaction_ms, rounds, created_at`,
-      [userId, playerName, averageMs, JSON.stringify(rounds)]
-    );
-
-    const row = rows[0];
-    return {
-      id: row.id,
-      user_id: row.user_id,
-      player_name: row.player_name,
-      average_reaction_ms: Number(row.average_reaction_ms),
-      rounds: typeof row.rounds === 'string' ? JSON.parse(row.rounds) : row.rounds,
-      created_at: row.created_at,
-    };
-  } catch (err) {
-    console.warn('PostgreSQL saveHumanBenchmarkScore failed, falling back to memory store:', (err as Error).message);
-    const fallbackRecord: HumanBenchmarkScoreRecord = {
-      id: crypto.randomUUID(),
-      user_id: userId,
-      player_name: playerName,
-      average_reaction_ms: averageMs,
-      rounds,
-      created_at: new Date().toISOString(),
-    };
-    memoryHumanBenchmarkScores.push(fallbackRecord);
-    return fallbackRecord;
-  }
+  const { rows } = await pool.query(
+    `INSERT INTO public.human_benchmark_scores (user_id, player_name, average_reaction_ms, rounds, submission_id)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT DO NOTHING
+     RETURNING ${HB_COLUMNS}`,
+    [userId, playerName, averageMs, JSON.stringify(rounds), dedupe]
+  );
+  if (rows[0]) return rows[0];
+  const saved = await pool.query(
+    `SELECT ${HB_COLUMNS} FROM public.human_benchmark_scores WHERE user_id = $1 AND submission_id = $2`,
+    [userId, dedupe]
+  );
+  return saved.rows[0];
 }
 
-export async function getHumanBenchmarkLeaderboard(
-  limit = 50
-): Promise<HumanBenchmarkScoreRecord[]> {
+export async function getHumanBenchmarkLeaderboard(limit = 50): Promise<HumanBenchmarkScoreRecord[]> {
   const safeLimit = Math.max(1, Math.min(limit, 100));
-
   if (isUsingMemoryStore) {
     return [...memoryHumanBenchmarkScores]
-      .sort((a, b) => {
-        if (a.average_reaction_ms !== b.average_reaction_ms) {
-          return a.average_reaction_ms - b.average_reaction_ms;
-        }
-        return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-      })
+      .sort((a, b) => a.average_reaction_ms - b.average_reaction_ms || -newestFirst(a, b))
       .slice(0, safeLimit);
   }
 
-  try {
-    const { rows } = await pool.query(
-      `SELECT id, user_id, player_name, average_reaction_ms, rounds, created_at
-       FROM public.human_benchmark_scores
-       ORDER BY average_reaction_ms ASC, created_at ASC
-       LIMIT $1`,
-      [safeLimit]
-    );
-
-    return rows.map((row) => ({
-      id: row.id,
-      user_id: row.user_id,
-      player_name: row.player_name,
-      average_reaction_ms: Number(row.average_reaction_ms),
-      rounds: typeof row.rounds === 'string' ? JSON.parse(row.rounds) : row.rounds,
-      created_at: row.created_at,
-    }));
-  } catch (err) {
-    console.warn('PostgreSQL getHumanBenchmarkLeaderboard failed, falling back to memory store:', (err as Error).message);
-    return [...memoryHumanBenchmarkScores]
-      .sort((a, b) => {
-        if (a.average_reaction_ms !== b.average_reaction_ms) {
-          return a.average_reaction_ms - b.average_reaction_ms;
-        }
-        return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-      })
-      .slice(0, safeLimit);
-  }
+  const { rows } = await pool.query(
+    `SELECT ${HB_COLUMNS} FROM public.human_benchmark_scores
+     ORDER BY average_reaction_ms ASC, created_at ASC
+     LIMIT $1`,
+    [safeLimit]
+  );
+  return rows;
 }
 
-export async function getUserHumanBenchmarkScores(
-  userId: string,
-  limit = 10
-): Promise<HumanBenchmarkScoreRecord[]> {
+export async function getUserHumanBenchmarkScores(userId: string, limit = 10): Promise<HumanBenchmarkScoreRecord[]> {
   const safeLimit = Math.max(1, Math.min(limit, 100));
-
   if (isUsingMemoryStore) {
-    return memoryHumanBenchmarkScores
-      .filter((s) => s.user_id === userId)
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-      .slice(0, safeLimit);
+    return memoryHumanBenchmarkScores.filter((s) => s.user_id === userId).sort(newestFirst).slice(0, safeLimit);
   }
 
-  try {
-    const { rows } = await pool.query(
-      `SELECT id, user_id, player_name, average_reaction_ms, rounds, created_at
-       FROM public.human_benchmark_scores
-       WHERE user_id = $1
-       ORDER BY created_at DESC
-       LIMIT $2`,
-      [userId, safeLimit]
-    );
-
-    return rows.map((row) => ({
-      id: row.id,
-      user_id: row.user_id,
-      player_name: row.player_name,
-      average_reaction_ms: Number(row.average_reaction_ms),
-      rounds: typeof row.rounds === 'string' ? JSON.parse(row.rounds) : row.rounds,
-      created_at: row.created_at,
-    }));
-  } catch (err) {
-    console.warn('PostgreSQL getUserHumanBenchmarkScores failed, falling back to memory store:', (err as Error).message);
-    return memoryHumanBenchmarkScores
-      .filter((s) => s.user_id === userId)
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-      .slice(0, safeLimit);
-  }
+  const { rows } = await pool.query(
+    `SELECT ${HB_COLUMNS} FROM public.human_benchmark_scores
+     WHERE user_id = $1
+     ORDER BY created_at DESC
+     LIMIT $2`,
+    [userId, safeLimit]
+  );
+  return rows;
 }
 
 export default pool;
