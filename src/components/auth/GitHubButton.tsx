@@ -21,25 +21,15 @@ export const GitHubButton: React.FC<GitHubButtonProps> = ({
       type="button"
       onClick={onClick}
       disabled={disabled || isLoading}
-      aria-label="Continue with GitHub"
-      className={`
-        w-full group relative flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-lg
-        border border-border/70 bg-secondary/50 hover:bg-secondary/80 text-foreground text-sm font-sans
-        transition-all duration-200 ease-out hover:border-border
-        active:scale-[0.99] disabled:opacity-50 disabled:pointer-events-none
-        focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none
-        ${className}
-      `}
+      aria-busy={isLoading}
+      className={`btn btn-secondary btn-lg max-sm:px-2 max-sm:text-[15px] w-full ${className}`}
     >
-      {/* Subtle hover overlay */}
-      <span className="absolute inset-0 rounded-lg bg-foreground/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
-
       {isLoading ? (
-        <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+        <Loader2 className="w-5 h-5 animate-spin" />
       ) : (
         /* GitHub Mark SVG */
         <svg
-          className="w-5 h-5 shrink-0 fill-foreground transition-transform duration-200 group-hover:scale-105"
+          className="w-5 h-5 shrink-0 fill-current"
           viewBox="0 0 24 24"
           xmlns="http://www.w3.org/2000/svg"
           aria-hidden="true"
@@ -48,9 +38,7 @@ export const GitHubButton: React.FC<GitHubButtonProps> = ({
         </svg>
       )}
 
-      <span className="relative z-10">
-        {isLoading ? "Connecting…" : label}
-      </span>
+      {isLoading ? "Connecting…" : label}
     </button>
   );
 };

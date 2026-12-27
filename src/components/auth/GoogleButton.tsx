@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { Loader2 } from "lucide-react";
 import { GoogleLogin, useGoogleLogin } from "@react-oauth/google";
 
@@ -18,7 +18,7 @@ export const GoogleButton: React.FC<GoogleButtonProps> = ({
   onError,
   isLoading = false,
   disabled = false,
-  label = "Google",
+  label = "Continue with Google",
   className = "",
 }) => {
   const loginWithOAuth = useGoogleLogin({
@@ -33,6 +33,18 @@ export const GoogleButton: React.FC<GoogleButtonProps> = ({
     },
   });
 
+  // Google's invisible button is for pointers only: keyboard users get the styled button below
+  const overlay = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = overlay.current;
+    if (!el) return;
+    const skip = () => el.querySelectorAll("iframe, [role=button]").forEach((n) => n.setAttribute("tabindex", "-1"));
+    const observer = new MutationObserver(skip);
+    observer.observe(el, { childList: true, subtree: true });
+    skip();
+    return () => observer.disconnect();
+  }, [disabled, isLoading]);
+
   const handleClick = () => {
     if (disabled || isLoading) return;
     try {
@@ -44,10 +56,11 @@ export const GoogleButton: React.FC<GoogleButtonProps> = ({
   };
 
   return (
-    <div className={`relative w-full overflow-hidden rounded-lg ${className}`}>
+    <div className={`group relative w-full h-12 overflow-hidden rounded-md focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring ${className}`}>
       {/* Official Google Identity Services Overlay for ID Token (credential) */}
       {!disabled && !isLoading && (
         <div
+          ref={overlay}
           className="absolute inset-0 z-20 opacity-0 cursor-pointer overflow-hidden flex items-center justify-center pointer-events-auto"
           aria-hidden="true"
         >
@@ -77,24 +90,16 @@ export const GoogleButton: React.FC<GoogleButtonProps> = ({
         type="button"
         onClick={handleClick}
         disabled={disabled || isLoading}
-        aria-label="Login with Google"
-        className="
-          w-full group relative flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-lg
-          border border-border/70 bg-secondary/50 hover:bg-secondary/80 text-foreground text-sm font-sans
-          transition-all duration-200 ease-out hover:border-border
-          active:scale-[0.99] disabled:opacity-50 disabled:pointer-events-none
-          focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none
-        "
+        aria-busy={isLoading}
+        className="btn btn-secondary btn-lg max-sm:px-2 max-sm:text-[15px] w-full group-hover:bg-accent focus-visible:outline-none"
       >
-        {/* Subtle hover tint */}
-        <span className="absolute inset-0 rounded-lg bg-foreground/4 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none" />
-
         {isLoading ? (
-          <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+          <Loader2 className="w-5 h-5 animate-spin" />
         ) : (
           /* Official Google 4-Color SVG Icon */
           <svg
-            className="w-5 h-5 shrink-0 transition-transform duration-200 group-hover:scale-105"
+            className="w-5 h-5 shrink-0"
+            aria-hidden="true"
             viewBox="0 0 24 24"
             xmlns="http://www.w3.org/2000/svg"
           >
@@ -117,9 +122,7 @@ export const GoogleButton: React.FC<GoogleButtonProps> = ({
           </svg>
         )}
 
-        <span className="relative z-10">
-          {isLoading ? "Connecting…" : label}
-        </span>
+        {isLoading ? "Connecting…" : label}
       </button>
     </div>
   );

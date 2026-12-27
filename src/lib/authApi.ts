@@ -1,6 +1,6 @@
 import type { AuthResponse, GoogleAuthPayload, GitHubAuthPayload, LoginPayload, RegisterPayload, User } from "../types/auth";
 
-import { API_BASE } from "./apiConfig";
+import { apiFetch } from "./apiConfig";
 
 export class AuthApiError extends Error {
   status: number;
@@ -25,7 +25,7 @@ async function handleResponse<T>(res: Response): Promise<T> {
 }
 
 export async function loginUser(payload: LoginPayload): Promise<AuthResponse> {
-  const res = await fetch(`${API_BASE}/api/auth/login`, {
+  const res = await apiFetch(`/api/auth/login`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -39,7 +39,7 @@ export async function loginUser(payload: LoginPayload): Promise<AuthResponse> {
 }
 
 export async function registerUser(payload: RegisterPayload): Promise<AuthResponse> {
-  const res = await fetch(`${API_BASE}/api/auth/register`, {
+  const res = await apiFetch(`/api/auth/register`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -54,7 +54,7 @@ export async function registerUser(payload: RegisterPayload): Promise<AuthRespon
 }
 
 export async function googleLogin(payload: GoogleAuthPayload): Promise<AuthResponse> {
-  const res = await fetch(`${API_BASE}/api/auth/google`, {
+  const res = await apiFetch(`/api/auth/google`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -65,7 +65,7 @@ export async function googleLogin(payload: GoogleAuthPayload): Promise<AuthRespo
 }
 
 export async function githubLogin(payload: GitHubAuthPayload = {}): Promise<AuthResponse> {
-  const res = await fetch(`${API_BASE}/api/auth/github`, {
+  const res = await apiFetch(`/api/auth/github`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -75,26 +75,34 @@ export async function githubLogin(payload: GitHubAuthPayload = {}): Promise<Auth
   return handleResponse<AuthResponse>(res);
 }
 
-export async function getMe(token: string): Promise<User> {
-  const res = await fetch(`${API_BASE}/api/auth/me`, {
-    method: "GET",
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+export async function getMe(): Promise<User> {
+  const res = await apiFetch(`/api/auth/me`);
+  const data = await handleResponse<{ user: User }>(res);
+  return data.user;
+}
+
+/** Trades a token stored by an earlier version for the session cookie. */
+export async function upgradeSession(legacyToken: string): Promise<User> {
+  const res = await apiFetch(`/api/auth/session`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${legacyToken}` },
   });
   const data = await handleResponse<{ user: User }>(res);
   return data.user;
 }
 
+export async function logoutUser(): Promise<void> {
+  const res = await apiFetch(`/api/auth/logout`, { method: "POST" });
+  if (!res.ok) throw new Error(`Sign out failed (${res.status})`);
+}
+
 export async function updateUserProfile(
-  token: string,
   payload: { name?: string | null; avatarUrl?: string | null; profilePicture?: string | null }
 ): Promise<User> {
-  const res = await fetch(`${API_BASE}/api/auth/profile`, {
+  const res = await apiFetch(`/api/auth/profile`, {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify(payload),
   });
