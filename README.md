@@ -88,8 +88,8 @@ npm run build && npm run build --prefix server
 
 ## 🚢 Production Deployment & Security
 
-The API listens at once and prepares the database behind it, retrying until it succeeds. `/api/health` answers 503 until `database.connected` and `database.initialized` are both true. For Supabase row level security and Advisor checks see `RELEASE_CHECKLIST.md`.
-Follow [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md). In short:
+The API listens at once and prepares the database behind it, retrying until it succeeds. `/api/health` answers 503 until `database.connected` and `database.initialized` are both true.
+
 - Set `DATABASE_URL` and a long random `JWT_SECRET`; the server will not start without them in production.
 - Serve the client and `/api` from one origin (`vercel.json` does); sessions are HttpOnly same-site cookies.
 - Database changes are applied at server start and are additive only.
