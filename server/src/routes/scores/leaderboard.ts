@@ -59,7 +59,7 @@ router.get('/leaderboard', async (_req: Request, res: Response): Promise<void> =
          avatar_url
        FROM ranked_scores
        WHERE rank_per_user = 1
-       ORDER BY total_score DESC, average_error ASC, elapsed_ms ASC
+       ORDER BY total_score DESC, average_error ASC, elapsed_ms ASC, completed_at ASC
        LIMIT 10;`,
     );
 

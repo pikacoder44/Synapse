@@ -36,17 +36,20 @@ Execute all commands from the repository root:
 ### 2. Code Style & Architecture Rules
 
 - **Functional React Components:** Use modern React 19 functional components and hooks. Maintain pure rendering without side effects in render functions or `useMemo`.
-- **Tailwind CSS Styling:** Use Tailwind CSS v4 utility classes and CSS theme variables (OKLCH color system in `src/styles.css`). Emphasize dark glassmorphism, minimal layouts, and high-contrast typography.
+- **Tailwind CSS Styling:** Use Tailwind CSS v4 utility classes, the shared classes and the OKLCH tokens in `src/styles.css`.
 - **Strict TypeScript:** Avoid `any` completely. Define clean, explicit interfaces in `src/types/` or co-located module type files.
-- **Minimal UI Copy:** Keep HUD metrics, tooltips, instructions, and button labels brief, confident, and direct. Avoid layout clutter or unrequested decorative widgets.
+- **Brief UI Copy:** Keep HUD metrics, tooltips, instructions, and button labels brief, confident, and direct.
 
 ---
 
 ### 3. Strict Agent Guardrails
 
 - **Verification Protocol:** Always run `npm run lint && npx tsc -b` after completing edits. If backend code is modified, run server type checks as well.
-- **Zero-Padding SVG Bounding Boxes:** Silhouette SVGs used for scale estimation must have tight `viewBox` coordinates with zero padding (`minX`, `minY`, `width`, `height` tightly enclosing vector paths).
-- **No Layout Bloat:** Maintain sleek, minimal interfaces without adding extraneous containers, redundant cards, or noisy elements.
+- **Zero-Padding SVG Bounding Boxes:** Silhouette SVGs used for scale estimation must have tight `viewBox` coordinates with zero padding (`minX`, `minY`, `width`, `height` tightly enclosing vector paths, within 2px at 1000px).
+- **Visual direction "Solid Play"**, palette "Premium Obsidian" (neutral charcoal, never purple) (full rules in AGENTS.md section 3.4; follow them for any UI work): solid extrusion instead of glow or blur, elastic Anybody headlines with Geist for UI, one cut corner, one colour per game (tangerine, lime, neutral white), no glassmorphism, gradients or blobs. No colour values before Lock in; every final round shows its result. Beauty, interactivity and motion come before minimalism. 3D on the home stage only, `motion` as the only animation library, Lenis on browsing routes only, reaction and colour stimuli never animate.
+- **Security rules:** AGENTS.md "Security & Authentication": cookie sessions, `apiFetch`, CSRF header, rate limits, server-computed scores, additive schema only. Run `npm test` after server changes.
+- **Reduced motion:** read it only through `src/motion/reducedMotion.ts`; every new animation needs a static end state (AGENTS.md section 3.4).
+- **No fabricated statistics:** no invented ratings, player counts, accuracy, play time, downloads or sample players; use real data or an empty state.
 - **In-Memory Store Safety:** Maintain the in-memory fallback in `server/src/db.ts` for database operations unless real Supabase credentials are provided.
 - **Skills Preservation:** Never delete, rename, or modify files within `.agents/skills/`.
 

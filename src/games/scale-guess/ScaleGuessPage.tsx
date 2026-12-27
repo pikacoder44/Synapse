@@ -1,138 +1,195 @@
+import { useState, useCallback, useEffect, type ReactNode } from "react";
+import { Counter } from "@/motion/Counter";
+import { loadSilhouette, useSilhouette } from "@/lib/silhouettes";
 import { useGame } from "@/game/useGame";
 import { ScaleGuessCanvas } from "./ScaleGuessCanvas";
 import { ResultPanel } from "@/components/game/ResultPanel";
-import { ArrowLeft, Trophy } from "lucide-react";
+import { CategoryModal } from "./components/CategoryModal";
+import { GameBar } from "@/components/game/GameBar";
+import { RoundTicks } from "@/components/game/RoundTicks";
 import { formatUnit } from "./utils/formatUnit";
+import { SCALE_CATEGORIES, type ScaleCategoryId } from "@/data/scaleCategories";
+import { generateSmartSession } from "./data/items";
 
 interface ScaleGuessPageProps {
   onBackToHome: () => void;
   onNavigateLeaderboard?: () => void;
+  initialCategory?: ScaleCategoryId;
 }
 
-export function ScaleGuessPage({ onBackToHome, onNavigateLeaderboard }: ScaleGuessPageProps) {
+export function ScaleGuessPage({
+  onBackToHome,
+  onNavigateLeaderboard,
+  initialCategory,
+}: ScaleGuessPageProps) {
+  const [selectedCategory, setSelectedCategory] = useState<ScaleCategoryId | undefined>(initialCategory);
+  // Ask for a category on entry, unless the link already chose one
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(() => initialCategory === undefined);
   const game = useGame();
   const { state } = game;
   const playing = state?.phase === "PLAYING";
 
+  const refArt = useSilhouette(state?.puzzle.reference.svgUrl);
+  const targetArt = useSilhouette(state?.puzzle.target.svgUrl);
+  const ready = !!refArt.data && !!targetArt.data;
+
+  // Fetch the whole match's files up front so later rounds appear at once
+  const session = state?.sessionPuzzles;
+  useEffect(() => {
+    session?.forEach((p) => {
+      for (const url of [p.reference.svgUrl, p.target.svgUrl]) {
+        if (url) loadSilhouette(url).catch(() => {});
+      }
+    });
+  }, [session]);
+
+  const handleSelectCategory = useCallback(
+    (catId: ScaleCategoryId | undefined) => {
+      setSelectedCategory(catId);
+      setIsCategoryModalOpen(false);
+      game.restartGame(generateSmartSession({ category: catId }));
+    },
+    [game],
+  );
+
+  const handleOpenCategoryModal = useCallback(() => {
+    setIsCategoryModalOpen(true);
+  }, []);
+
   return (
-    <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 flex flex-col gap-4">
-      {/* Minimal Top Header Bar */}
-      <div className="flex items-center justify-between shrink-0 gap-3 pb-3 border-b border-border/40 w-full">
-        {/* Left: Back button & Title */}
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onBackToHome}
-            aria-label="Back to all games"
-            className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-secondary/80 hover:bg-secondary text-muted-foreground hover:text-foreground border border-border/60 active:scale-95 transition-all cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <span className="font-display font-bold text-base sm:text-lg text-foreground tracking-tight">
-            ScaleGuess
-          </span>
-        </div>
+    <main
+      data-game="scale-guess"
+      // A held key must not run through results
+      onKeyDownCapture={(e) => {
+        if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+      }}
+      className="w-full max-w-[960px] mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-12"
+    >
+      <GameBar title={<h1>ScaleGuess</h1>} onBack={onBackToHome}>
+        <button
+          type="button"
+          id="game-leaderboard-cta"
+          onClick={onNavigateLeaderboard}
+          className="btn btn-ghost hidden sm:inline-flex"
+        >
+          Leaderboard
+        </button>
+        <button
+          type="button"
+          id="scaleguess-change-category-btn"
+          onClick={handleOpenCategoryModal}
+          title="Change category"
+          className="btn btn-ghost px-2 sm:px-4 text-sm max-[359px]:px-1 max-[359px]:text-[13px] sm:text-[15px]"
+        >
+          {SCALE_CATEGORIES.find((c) => c.id === selectedCategory)?.shortLabel ?? (
+            <span>
+              All<span className="max-sm:sr-only"> categories</span>
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          id="scaleguess-start-new-game-btn"
+          onClick={handleOpenCategoryModal}
+          className="btn btn-secondary px-2 sm:px-4 text-sm max-[359px]:px-1 max-[359px]:text-[13px] sm:text-[15px]"
+        >
+          New game
+        </button>
+      </GameBar>
 
-        {/* Center: Round Indicator Pill + Score */}
-        <div className="flex items-center gap-2 text-xs font-mono">
-          <span className="px-3 py-1 rounded-full bg-secondary/80 text-foreground border border-border/60 font-medium">
-            Round {state?.currentRound ?? 1} / {state?.totalRounds ?? 5}
-          </span>
-          <span className="px-3 py-1 rounded-full bg-primary/10 text-primary border border-primary/20 font-semibold">
-            Score: {state?.totalScore ?? 0} / 500
-          </span>
-        </div>
-
-        {/* Right: Balanced visual spacer */}
-        <div className="w-8 sm:w-28 hidden xs:block" aria-hidden="true" />
+      {/* The summary replaces the HUD and board; they stay mounted for the next match */}
+      <div className={state?.phase === "FINISHED" ? "hidden" : ""}>
+      <div className="h-9 mb-2 flex items-center justify-between">
+        <RoundTicks
+          current={state?.currentRound ?? 1}
+          total={state?.totalRounds ?? 5}
+          fills={state?.roundScores.map((n) => n / 100)}
+        />
+        <span className="score-lg !text-2xl max-[359px]:!text-[17px]">
+          <span className="sr-only">Score </span>
+          <Counter value={state?.totalScore ?? 0} /> <span className="text-muted-foreground">/ 500</span>
+        </span>
       </div>
 
       {/* The Primary Game Board Canvas */}
-      <ScaleGuessCanvas game={game} />
+      <ScaleGuessCanvas
+        game={game}
+        category={selectedCategory}
+        isPickerOpen={isCategoryModalOpen}
+        onOpenCategoryPicker={handleOpenCategoryModal}
+      />
+      </div>
 
-      {/* Single Minimal Footer Legend & Result Panel */}
-      <div className="flex flex-col gap-4 pt-1">
-        {playing ? (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-3.5 sm:px-5 sm:py-3.5 rounded-xl bg-card/60 border border-border/60 shadow-lg backdrop-blur-md">
-            {/* Reference & Target Info */}
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs sm:text-sm">
-              {/* Reference Info */}
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-slate-300 shrink-0" aria-hidden="true" />
-                <span className="text-muted-foreground">Reference:</span>
-                <span className="font-semibold text-foreground">
-                  {state?.puzzle.reference.name}
-                </span>
-                <span className="font-mono text-xs text-muted-foreground">
-                  ({state ? formatUnit(state.puzzle.reference.actualMeasurement) : ""})
-                </span>
-              </div>
-
-              {/* Target Info */}
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" aria-hidden="true" />
-                <span className="text-muted-foreground">Target:</span>
-                <span className="font-semibold text-amber-200">
-                  {state?.puzzle.target.name}
-                </span>
-                {state?.puzzle.target.axis && (
-                  <span className="text-[10px] font-mono text-amber-300/80 uppercase bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/20">
-                    {state.puzzle.target.axis}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Action: Prominent Lock In CTA Button */}
-            <button
-              type="button"
-              className="lock-btn w-full sm:w-auto px-6 py-2.5 rounded-xl font-semibold shadow-md shadow-primary/20 active:scale-[0.96] transition-all duration-100 will-change-transform transform-gpu cursor-pointer shrink-0"
-              onClick={(e) => {
-                e.preventDefault();
-                game.lockIn();
-              }}
-              disabled={!state}
-            >
-              Lock In Guess
-            </button>
-          </div>
-        ) : (
-          state && (
-            <ResultPanel
-              state={state}
-              onNextRound={() => game.nextRound()}
-              onPlayAgain={() => game.restartGame()}
-              onNavigateLeaderboard={onNavigateLeaderboard}
-            />
-          )
-        )}
-
-        {/* Secondary Global Leaderboard button directly below interaction block */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-1">
-          <div className="text-[11px] font-mono text-muted-foreground/60 hidden sm:block">
-            High stakes spatial challenge · Calibrated precision
-          </div>
+      {playing ? (
+        <div className="mt-1.5 sm:mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <dl className="grid grid-cols-2 sm:flex gap-4 sm:gap-10 min-w-0">
+            <SceneLabel term="Reference" swatch="bg-reference">
+              {state.puzzle.reference.name}{" "}
+              <span className="readout whitespace-nowrap">
+                {formatUnit(state.puzzle.reference.actualMeasurement)}
+              </span>
+            </SceneLabel>
+            <SceneLabel term="Target" swatch="bg-target">
+              {state.puzzle.target.name}
+              {state.puzzle.target.axis && (
+                <span className="text-soft">, {state.puzzle.target.axis}</span>
+              )}
+            </SceneLabel>
+          </dl>
           <button
             type="button"
-            id="game-leaderboard-cta"
-            onClick={onNavigateLeaderboard}
-            className="group relative inline-flex items-center gap-2.5 px-4 py-2 rounded-xl bg-card/35 hover:bg-card/75 border border-border/60 hover:border-amber-400/70 hover:shadow-[0_0_20px_rgba(245,158,11,0.22)] backdrop-blur-md text-xs font-medium text-muted-foreground hover:text-amber-300 active:scale-[0.96] transition-all duration-100 will-change-transform transform-gpu cursor-pointer ml-auto sm:ml-0 overflow-hidden"
-            aria-label="View Global Leaderboard"
+            className="btn btn-primary btn-lg lock-btn shrink-0"
+            disabled={!ready}
+            onClick={(e) => {
+              e.preventDefault();
+              game.lockIn();
+            }}
           >
-            {/* Shimmer sweep effect on button hover */}
-            <span
-              className="absolute inset-0 w-1/2 h-full bg-linear-to-r from-transparent via-amber-400/15 to-transparent -translate-x-full group-hover:translate-x-[300%] transition-transform duration-1000 ease-out pointer-events-none"
-              aria-hidden="true"
-            />
-            <Trophy className="w-4 h-4 text-amber-400/80 group-hover:text-amber-400 group-hover:scale-110 transition-all duration-300 drop-shadow-[0_0_10px_rgba(251,191,36,0.6)]" />
-            <span className="font-semibold tracking-wide">Global Leaderboard</span>
-            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30 group-hover:bg-amber-400/25 group-hover:border-amber-400/50 transition-colors">
-              Hall of Fame
-            </span>
+            Lock in
           </button>
         </div>
-      </div>
+      ) : (
+        state && (
+          <ResultPanel
+            state={state}
+            onNextRound={() => game.nextRound()}
+            onPlayAgain={handleOpenCategoryModal}
+            onNavigateLeaderboard={onNavigateLeaderboard}
+          />
+        )
+      )}
+
+      <CategoryModal
+        isOpen={isCategoryModalOpen}
+        selectedCategory={selectedCategory}
+        onSelectCategory={handleSelectCategory}
+        onClose={() => setIsCategoryModalOpen(false)}
+        // After a finished match there is no round to go back to, so deal a new one
+        onStart={() =>
+          state?.phase === "FINISHED"
+            ? handleSelectCategory(selectedCategory)
+            : setIsCategoryModalOpen(false)
+        }
+      />
     </main>
+  );
+}
+
+function SceneLabel({
+  term,
+  swatch,
+  children,
+}: {
+  term: string;
+  swatch: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="relative pl-3">
+      <span className={`absolute left-0 inset-y-1 w-[3px] ${swatch}`} aria-hidden="true" />
+      <dt className="type-caption">{term}</dt>
+      <dd className="font-semibold leading-snug">{children}</dd>
+    </div>
   );
 }
 

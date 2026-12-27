@@ -8,10 +8,10 @@
     "svgUrl": "/silhouettes/water_molecule.svg",
     "source": "Wikidata (Q283)",
     "viewBox": {
-      "x": -8.4,
-      "y": -6.5,
-      "width": 100.8,
-      "height": 78
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 708
     },
     "description": "Water molecule (H₂O) van der Waals diameter (~0.28 nm)"
   },
@@ -19,15 +19,15 @@
     "id": "dna-strand",
     "name": "DNA Double Helix",
     "category": "micro",
-    "actualMeasurementMeters": 2.5e-9,
+    "actualMeasurementMeters": 2.5e-09,
     "axis": "width",
     "svgUrl": "/silhouettes/dna_strand.svg",
     "source": "Wikidata (Q7430)",
     "viewBox": {
-      "x": -6,
-      "y": -20,
-      "width": 72,
-      "height": 240
+      "x": 0,
+      "y": 0,
+      "width": 227,
+      "height": 999
     },
     "description": "Width of a canonical B-form DNA double helix (~2.5 nm)"
   },
@@ -35,15 +35,15 @@
     "id": "coronavirus",
     "name": "Coronavirus Particle",
     "category": "micro",
-    "actualMeasurementMeters": 1.2e-7,
+    "actualMeasurementMeters": 1.2e-07,
     "axis": "diameter",
     "svgUrl": "/silhouettes/coronavirus.svg",
     "source": "Wikidata (Q820655)",
     "viewBox": {
-      "x": -9.6,
-      "y": -9.6,
-      "width": 115.2,
-      "height": 115.2
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 980
     },
     "description": "SARS-CoV-2 spherical viral capsid diameter (~120 nm)"
   },
@@ -51,15 +51,15 @@
     "id": "bacteriophage",
     "name": "Bacteriophage T4",
     "category": "micro",
-    "actualMeasurementMeters": 2e-7,
+    "actualMeasurementMeters": 2e-07,
     "axis": "height",
     "svgUrl": "/silhouettes/bacteriophage.svg",
     "source": "Wikidata (Q165103)",
     "viewBox": {
-      "x": -7,
-      "y": -13.3,
-      "width": 84,
-      "height": 159.6
+      "x": 0,
+      "y": 0,
+      "width": 987,
+      "height": 999
     },
     "description": "T4 bacteriophage virus total vertical height (~200 nm)"
   },
@@ -67,15 +67,15 @@
     "id": "red-blood-cell",
     "name": "Red Blood Cell",
     "category": "micro",
-    "actualMeasurementMeters": 0.0000075,
+    "actualMeasurementMeters": 7.5e-06,
     "axis": "diameter",
     "svgUrl": "/silhouettes/red_blood_cell.svg",
     "source": "Wikidata (Q11083)",
     "viewBox": {
-      "x": -9.2,
-      "y": -6,
-      "width": 110.4,
-      "height": 72
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 647
     },
     "description": "Human erythrocyte biconcave disc diameter (~7.5 µm)"
   },
@@ -83,15 +83,15 @@
     "id": "human-hair",
     "name": "Human Hair Width",
     "category": "micro",
-    "actualMeasurementMeters": 0.00008,
+    "actualMeasurementMeters": 8e-05,
     "axis": "width",
     "svgUrl": "/silhouettes/human_hair.svg",
     "source": "Wikidata (Q80074)",
     "viewBox": {
-      "x": -2.17,
-      "y": -18,
-      "width": 26,
-      "height": 216
+      "x": 0,
+      "y": 0,
+      "width": 136,
+      "height": 999
     },
     "description": "Average thickness of a human hair strand (~80 µm)"
   },
@@ -104,10 +104,10 @@
     "svgUrl": "/silhouettes/tardigrade.svg",
     "source": "Wikidata (Q178257)",
     "viewBox": {
-      "x": -11.6,
-      "y": -5.46,
-      "width": 139.2,
-      "height": 65.52
+      "x": 0,
+      "y": 0,
+      "width": 1000,
+      "height": 448
     },
     "description": "Microscopic eight-legged water bear body length (~0.5 mm)"
   },
@@ -120,10 +120,10 @@
     "svgUrl": "/silhouettes/grain_of_sand.svg",
     "source": "Wikidata (Q34679)",
     "viewBox": {
-      "x": -6.7,
-      "y": -6.7,
-      "width": 80.4,
-      "height": 80.4
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 975
     },
     "description": "Coarse sand grain average diameter (~1 mm)"
   },
@@ -136,10 +136,10 @@
     "svgUrl": "/silhouettes/ant.svg",
     "source": "Wikidata (Q7386)",
     "viewBox": {
-      "x": -9.8,
-      "y": -5.4,
-      "width": 117.6,
-      "height": 64.8
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 504
     },
     "description": "Common black garden worker ant body length (~4 mm)"
   },
@@ -152,10 +152,10 @@
     "svgUrl": "/silhouettes/housefly.svg",
     "source": "Wikidata (Q166111)",
     "viewBox": {
-      "x": -7.5,
-      "y": -5.6,
-      "width": 90,
-      "height": 67.2
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 525
     },
     "description": "Adult Musca domestica housefly body length (~7 mm)"
   },
@@ -168,10 +168,10 @@
     "svgUrl": "/silhouettes/quarter_coin.svg",
     "source": "Wikidata (Q179224)",
     "viewBox": {
-      "x": -9.6,
-      "y": -9.6,
-      "width": 115.2,
-      "height": 115.2
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 999
     },
     "description": "Official United States quarter dollar diameter (24.26 mm)"
   },
@@ -184,10 +184,10 @@
     "svgUrl": "/silhouettes/tennis_ball.svg",
     "source": "Wikidata (Q815758)",
     "viewBox": {
-      "x": -9.6,
-      "y": -9.6,
-      "width": 115.2,
-      "height": 115.2
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 999
     },
     "description": "ITF regulation tennis ball diameter (6.7 cm)"
   },
@@ -200,10 +200,10 @@
     "svgUrl": "/silhouettes/coffee_mug.svg",
     "source": "Wikidata (Q153978)",
     "viewBox": {
-      "x": -7.88,
-      "y": -7,
-      "width": 94.51,
-      "height": 84
+      "x": 0,
+      "y": 0,
+      "width": 969,
+      "height": 1001
     },
     "description": "Standard kitchen ceramic mug vertical height (10 cm)"
   },
@@ -216,10 +216,10 @@
     "svgUrl": "/silhouettes/iphone.svg",
     "source": "Wikidata (Q121992935) [Live Claim: height]",
     "viewBox": {
-      "x": -6.5,
-      "y": -14,
-      "width": 78,
-      "height": 168
+      "x": 0,
+      "y": 0,
+      "width": 501,
+      "height": 1000
     },
     "description": "Apple iPhone 15 standard smartphone vertical height (14.76 cm)"
   },
@@ -232,10 +232,10 @@
     "svgUrl": "/silhouettes/banana.svg",
     "source": "Wikidata (Q503)",
     "viewBox": {
-      "x": -12.9,
-      "y": -3.5,
-      "width": 154.8,
-      "height": 42
+      "x": 0,
+      "y": 0,
+      "width": 998,
+      "height": 536
     },
     "description": "Medium Cavendish banana horizontal tip-to-stem length (18 cm)"
   },
@@ -248,10 +248,10 @@
     "svgUrl": "/silhouettes/laptop.svg",
     "source": "Wikidata (Q3962)",
     "viewBox": {
-      "x": -13,
-      "y": -7,
-      "width": 156,
-      "height": 84
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 544
     },
     "description": "13-inch modern laptop computer horizontal width (31 cm)"
   },
@@ -264,10 +264,10 @@
     "svgUrl": "/silhouettes/cat.svg",
     "source": "Wikidata (Q146)",
     "viewBox": {
-      "x": -9,
-      "y": -6.4,
-      "width": 108.02,
-      "height": 76.8
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 728
     },
     "description": "Average adult domestic cat head-and-body length (46 cm)"
   },
@@ -280,10 +280,10 @@
     "svgUrl": "/silhouettes/dog.svg",
     "source": "Wikidata (Q144)",
     "viewBox": {
-      "x": -9.2,
-      "y": -7.4,
-      "width": 110.4,
-      "height": 88.8
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 877
     },
     "description": "Adult Golden Retriever nose-to-rump body length (80 cm)"
   },
@@ -296,10 +296,10 @@
     "svgUrl": "/silhouettes/guitar.svg",
     "source": "Wikidata (Q6607)",
     "viewBox": {
-      "x": -3.7,
-      "y": -14.13,
-      "width": 44.4,
-      "height": 169.51
+      "x": 0,
+      "y": 0,
+      "width": 349,
+      "height": 999
     },
     "description": "Full-size standard acoustic guitar total vertical height (100 cm)"
   },
@@ -312,10 +312,10 @@
     "svgUrl": "/silhouettes/penguin.svg",
     "source": "Wikidata (Q133356)",
     "viewBox": {
-      "x": -4.14,
-      "y": -11.1,
-      "width": 49.68,
-      "height": 133.2
+      "x": 0,
+      "y": 0,
+      "width": 653,
+      "height": 999
     },
     "description": "Adult Emperor penguin upright standing height (1.15 m)"
   },
@@ -328,10 +328,10 @@
     "svgUrl": "/silhouettes/child.svg",
     "source": "Wikidata (Q7569)",
     "viewBox": {
-      "x": -3.6,
-      "y": -11.1,
-      "width": 43.2,
-      "height": 133.2
+      "x": 0,
+      "y": 0,
+      "width": 330,
+      "height": 997
     },
     "description": "Average 7-year-old child upright standing height (1.20 m)"
   },
@@ -344,10 +344,10 @@
     "svgUrl": "/silhouettes/polar_bear.svg",
     "source": "Wikidata (Q33609)",
     "viewBox": {
-      "x": -14.6,
-      "y": -6.9,
-      "width": 175.2,
-      "height": 82.8
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 499
     },
     "description": "Adult male polar bear quadrupedal body length (2.50 m)"
   },
@@ -360,10 +360,10 @@
     "svgUrl": "/silhouettes/human.svg",
     "source": "Wikidata (Q180)",
     "viewBox": {
-      "x": -5.2,
-      "y": -18.59,
-      "width": 62.4,
-      "height": 223.09
+      "x": 0,
+      "y": 0,
+      "width": 326,
+      "height": 1000
     },
     "description": "Global average adult human standing height (1.75 m)"
   },
@@ -376,10 +376,10 @@
     "svgUrl": "/silhouettes/bicycle.svg",
     "source": "Wikidata (Q11442)",
     "viewBox": {
-      "x": -15,
-      "y": -6.7,
-      "width": 180,
-      "height": 80.4
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 670
     },
     "description": "Standard adult commuter bicycle wheel-to-wheel length (1.75 m)"
   },
@@ -392,10 +392,10 @@
     "svgUrl": "/silhouettes/door.svg",
     "source": "Wikidata (Q36794)",
     "viewBox": {
-      "x": -8,
-      "y": -18,
-      "width": 96,
-      "height": 216
+      "x": 0,
+      "y": 0,
+      "width": 491,
+      "height": 1001
     },
     "description": "Standard architectural interior door vertical height (2.03 m)"
   },
@@ -408,10 +408,10 @@
     "svgUrl": "/silhouettes/motorcycle.svg",
     "source": "Wikidata (Q34493)",
     "viewBox": {
-      "x": -15.8,
-      "y": -6.9,
-      "width": 189.6,
-      "height": 82.8
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 619
     },
     "description": "Standard cruiser motorcycle bumper-to-bumper length (2.15 m)"
   },
@@ -424,10 +424,10 @@
     "svgUrl": "/silhouettes/piano.svg",
     "source": "Wikidata (Q592)",
     "viewBox": {
-      "x": -15,
-      "y": -11.3,
-      "width": 180,
-      "height": 135.6
+      "x": 0,
+      "y": 0,
+      "width": 998,
+      "height": 767
     },
     "description": "Concert grand piano lengthwise casing dimension (2.75 m)"
   },
@@ -440,10 +440,10 @@
     "svgUrl": "/silhouettes/elephant.svg",
     "source": "Wikidata (Q7378) [Live Claim: height]",
     "viewBox": {
-      "x": -16.2,
-      "y": -10,
-      "width": 194.37,
-      "height": 120
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 769
     },
     "description": "Adult African bush elephant shoulder height (3.30 m)"
   },
@@ -456,10 +456,10 @@
     "svgUrl": "/silhouettes/car_sedan.svg",
     "source": "Wikidata (Q1420)",
     "viewBox": {
-      "x": -18.8,
-      "y": -6.2,
-      "width": 225.6,
-      "height": 74.4
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 397
     },
     "description": "Mid-size family passenger sedan bumper-to-bumper length (4.50 m)"
   },
@@ -472,10 +472,10 @@
     "svgUrl": "/silhouettes/giraffe.svg",
     "source": "Wikidata (Q15083) [Live Claim: height]",
     "viewBox": {
-      "x": -7.6,
-      "y": -17.1,
-      "width": 91.2,
-      "height": 205.2
+      "x": 0,
+      "y": 0,
+      "width": 863,
+      "height": 999
     },
     "description": "Adult bull giraffe total vertical height to ossicones (5.50 m)"
   },
@@ -488,10 +488,10 @@
     "svgUrl": "/silhouettes/school_bus.svg",
     "source": "Wikidata (Q836306)",
     "viewBox": {
-      "x": -20.4,
-      "y": -5.7,
-      "width": 244.8,
-      "height": 68.4
+      "x": 0,
+      "y": 0,
+      "width": 1001,
+      "height": 385
     },
     "description": "Full-size American school bus overall length (12.0 m)"
   },
@@ -504,10 +504,10 @@
     "svgUrl": "/silhouettes/trex.svg",
     "source": "Wikidata (Q130982)",
     "viewBox": {
-      "x": -18.5,
-      "y": -9.41,
-      "width": 222,
-      "height": 112.96
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 495
     },
     "description": "Adult Tyrannosaurus rex skeleton snout-to-tail length (12.3 m)"
   },
@@ -520,10 +520,10 @@
     "svgUrl": "/silhouettes/tennis_court.svg",
     "source": "Wikidata (Q1067215)",
     "viewBox": {
-      "x": -19,
-      "y": -8.8,
-      "width": 228,
-      "height": 105.6
+      "x": 0,
+      "y": 0,
+      "width": 1000,
+      "height": 470
     },
     "description": "ITF official regulation tennis court baseline length (23.77 m)"
   },
@@ -536,10 +536,10 @@
     "svgUrl": "/silhouettes/blue_whale.svg",
     "source": "Wikidata (Q42196) [Live Claim: length]",
     "viewBox": {
-      "x": -30,
-      "y": -9.46,
-      "width": 360,
-      "height": 113.5
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 302
     },
     "description": "Adult blue whale rostrum-to-fluke total body length (27.1 m)"
   },
@@ -552,12 +552,28 @@
     "svgUrl": "/silhouettes/boeing_737.svg",
     "source": "Wikidata (Q6387) [Live Claim: height]",
     "viewBox": {
-      "x": -22.5,
-      "y": -6.5,
-      "width": 270,
-      "height": 78
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 382
     },
     "description": "Commercial Boeing 737 twin-jet fuselage length (35.5 m)"
+  },
+  {
+    "id": "statue-of-liberty",
+    "name": "Statue of Liberty",
+    "category": "macro",
+    "actualMeasurementMeters": 46,
+    "axis": "height",
+    "svgUrl": "/silhouettes/statue_of_liberty.svg",
+    "source": "Wikidata (Q9202) [Live Claim: height]",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 354,
+      "height": 999
+    },
+    "description": "Statue height from heel to the tip of the torch (46.0 m)"
   },
   {
     "id": "colosseum",
@@ -568,10 +584,10 @@
     "svgUrl": "/silhouettes/colosseum.svg",
     "source": "Wikidata (Q10285) [Live Claim: height]",
     "viewBox": {
-      "x": -18,
-      "y": -6.8,
-      "width": 216,
-      "height": 81.6
+      "x": 0,
+      "y": 0,
+      "width": 1000,
+      "height": 645
     },
     "description": "Flavian Amphitheatre exterior travertine wall height (48.0 m)"
   },
@@ -584,10 +600,10 @@
     "svgUrl": "/silhouettes/swimming_pool.svg",
     "source": "Wikidata (Q1508006)",
     "viewBox": {
-      "x": -20.4,
-      "y": -9,
-      "width": 244.8,
-      "height": 108
+      "x": 0,
+      "y": 0,
+      "width": 1001,
+      "height": 490
     },
     "description": "World Aquatics official Olympic competition pool length (50.0 m)"
   },
@@ -600,28 +616,12 @@
     "svgUrl": "/silhouettes/space_shuttle.svg",
     "source": "Wikidata (Q131262)",
     "viewBox": {
-      "x": -5.2,
-      "y": -15,
-      "width": 62.4,
-      "height": 180
+      "x": 0,
+      "y": 0,
+      "width": 454,
+      "height": 1000
     },
     "description": "NASA Space Shuttle launch vehicle stack total height (56.1 m)"
-  },
-  {
-    "id": "statue-of-liberty",
-    "name": "Statue of Liberty",
-    "category": "macro",
-    "actualMeasurementMeters": 46,
-    "axis": "height",
-    "svgUrl": "/silhouettes/statue_of_liberty.svg",
-    "source": "Wikidata (Q9202) [Live Claim: height]",
-    "viewBox": {
-      "x": -5.3,
-      "y": -16.8,
-      "width": 63.6,
-      "height": 201.6
-    },
-    "description": "Statue height from heel to the tip of the torch (46.0 m)"
   },
   {
     "id": "football-pitch",
@@ -632,10 +632,10 @@
     "svgUrl": "/silhouettes/football_pitch.svg",
     "source": "Wikidata (Q854541)",
     "viewBox": {
-      "x": -20.4,
-      "y": -12,
-      "width": 244.8,
-      "height": 144
+      "x": 0,
+      "y": 0,
+      "width": 1000,
+      "height": 654
     },
     "description": "FIFA standard international soccer pitch touchline length (105 m)"
   },
@@ -648,10 +648,10 @@
     "svgUrl": "/silhouettes/saturn_v.svg",
     "source": "Wikidata (Q54363) [Live Claim: height]",
     "viewBox": {
-      "x": -4,
-      "y": -43.5,
-      "width": 48,
-      "height": 522
+      "x": 0,
+      "y": 0,
+      "width": 185,
+      "height": 1001
     },
     "description": "Apollo program Saturn V three-stage rocket total height (110.65 m)"
   },
@@ -664,10 +664,10 @@
     "svgUrl": "/silhouettes/pyramid_giza.svg",
     "source": "Wikidata (Q12588)",
     "viewBox": {
-      "x": -20,
-      "y": -12.4,
-      "width": 240,
-      "height": 148.8
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 653
     },
     "description": "Ancient Egyptian Great Pyramid present-day height (138.8 m)"
   },
@@ -680,10 +680,10 @@
     "svgUrl": "/silhouettes/wind_turbine.svg",
     "source": "Wikidata (Q49833)",
     "viewBox": {
-      "x": -11,
-      "y": -20.7,
-      "width": 132,
-      "height": 248.4
+      "x": 0,
+      "y": 0,
+      "width": 526,
+      "height": 999
     },
     "description": "Commercial offshore wind turbine tip height (150 m)"
   },
@@ -696,10 +696,10 @@
     "svgUrl": "/silhouettes/titanic.svg",
     "source": "Wikidata (Q25273)",
     "viewBox": {
-      "x": -23.5,
-      "y": -5.4,
-      "width": 282,
-      "height": 64.8
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 392
     },
     "description": "Olympic-class ocean liner total length overall (269.1 m)"
   },
@@ -712,10 +712,10 @@
     "svgUrl": "/silhouettes/eiffel_tower.svg",
     "source": "Wikidata (Q243) [Live Claim: height]",
     "viewBox": {
-      "x": -9,
-      "y": -33,
-      "width": 108,
-      "height": 396
+      "x": 0,
+      "y": 0,
+      "width": 382,
+      "height": 1000
     },
     "description": "Paris wrought-iron lattice landmark total architectural height (324 m)"
   },
@@ -728,10 +728,10 @@
     "svgUrl": "/silhouettes/empire_state.svg",
     "source": "Wikidata (Q9188) [Live Claim: height]",
     "viewBox": {
-      "x": -6,
-      "y": -23.6,
-      "width": 72,
-      "height": 283.2
+      "x": 0,
+      "y": 0,
+      "width": 379,
+      "height": 1001
     },
     "description": "Manhattan Art Deco skyscraper height to spire tip (443.2 m)"
   },
@@ -744,10 +744,10 @@
     "svgUrl": "/silhouettes/seawise_giant.svg",
     "source": "Wikidata (Q516104)",
     "viewBox": {
-      "x": -27,
-      "y": -4.4,
-      "width": 324,
-      "height": 52.8
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 231
     },
     "description": "Longest self-propelled ship ever built length overall (458.45 m)"
   },
@@ -760,10 +760,10 @@
     "svgUrl": "/silhouettes/burj_khalifa.svg",
     "source": "Wikidata (Q12495) [Live Claim: height]",
     "viewBox": {
-      "x": -9,
-      "y": -82.8,
-      "width": 108,
-      "height": 993.6
+      "x": 0,
+      "y": 0,
+      "width": 243,
+      "height": 1001
     },
     "description": "World's tallest artificial structure total architectural height (828 m)"
   },
@@ -776,10 +776,10 @@
     "svgUrl": "/silhouettes/golden_gate.svg",
     "source": "Wikidata (Q44203)",
     "viewBox": {
-      "x": -29,
-      "y": -10,
-      "width": 348,
-      "height": 120
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 445
     },
     "description": "San Francisco suspension bridge total length (2,737 m)"
   },
@@ -792,10 +792,10 @@
     "svgUrl": "/silhouettes/mount_everest.svg",
     "source": "Wikidata (Q513) [Live Claim: height]",
     "viewBox": {
-      "x": -21.5,
-      "y": -12.3,
-      "width": 258,
-      "height": 147.6
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 591
     },
     "description": "Earth's highest mountain peak elevation above sea level (8,849 m)"
   },
@@ -808,10 +808,10 @@
     "svgUrl": "/silhouettes/neutron_star.svg",
     "source": "Wikidata (Q4202)",
     "viewBox": {
-      "x": -6.4,
-      "y": -13.2,
-      "width": 76.8,
-      "height": 158.4
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 999
     },
     "description": "Dense collapsed stellar core typical diameter (20 km)"
   },
@@ -824,10 +824,10 @@
     "svgUrl": "/silhouettes/olympus_mons.svg",
     "source": "Wikidata (Q522)",
     "viewBox": {
-      "x": -26,
-      "y": -6.1,
-      "width": 312,
-      "height": 73.2
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 254
     },
     "description": "Martian shield volcano peak height above datum (21.9 km)"
   },
@@ -840,10 +840,10 @@
     "svgUrl": "/silhouettes/ceres.svg",
     "source": "Wikidata (Q596) [Live Claim: diameter]",
     "viewBox": {
-      "x": -9.6,
-      "y": -9.6,
-      "width": 115.2,
-      "height": 115.2
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 999
     },
     "description": "Asteroid belt dwarf planet mean spherical diameter (939.4 km)"
   },
@@ -856,10 +856,10 @@
     "svgUrl": "/silhouettes/moon.svg",
     "source": "Wikidata (Q405) [Live Claim: diameter]",
     "viewBox": {
-      "x": -10,
-      "y": -10,
-      "width": 120,
-      "height": 120
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 999
     },
     "description": "Earth's natural satellite equatorial diameter (3,474.8 km)"
   },
@@ -872,10 +872,10 @@
     "svgUrl": "/silhouettes/mercury.svg",
     "source": "Wikidata (Q308) [Live Claim: diameter]",
     "viewBox": {
-      "x": -9.6,
-      "y": -9.6,
-      "width": 115.2,
-      "height": 115.2
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 999
     },
     "description": "Innermost terrestrial planet equatorial diameter (4,879.4 km)"
   },
@@ -888,10 +888,10 @@
     "svgUrl": "/silhouettes/mars.svg",
     "source": "Wikidata (Q111)",
     "viewBox": {
-      "x": -9.6,
-      "y": -9.6,
-      "width": 115.2,
-      "height": 115.2
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 999
     },
     "description": "Red planet equatorial diameter (6,779 km)"
   },
@@ -904,10 +904,10 @@
     "svgUrl": "/silhouettes/earth.svg",
     "source": "Wikidata (Q2) [Live Claim: diameter]",
     "viewBox": {
-      "x": -9.6,
-      "y": -9.6,
-      "width": 115.2,
-      "height": 115.2
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 964
     },
     "description": "Earth mean spherical diameter (12,742 km)"
   },
@@ -920,10 +920,10 @@
     "svgUrl": "/silhouettes/saturn.svg",
     "source": "Wikidata (Q183)",
     "viewBox": {
-      "x": -16,
-      "y": -6.4,
-      "width": 192,
-      "height": 76.8
+      "x": 0,
+      "y": 0,
+      "width": 1000,
+      "height": 1000
     },
     "description": "Ringed gas giant planetary equatorial diameter (116,464 km)"
   },
@@ -936,10 +936,10 @@
     "svgUrl": "/silhouettes/jupiter.svg",
     "source": "Wikidata (Q319) [Live Claim: diameter]",
     "viewBox": {
-      "x": -9.6,
-      "y": -9.6,
-      "width": 115.2,
-      "height": 115.2
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 999
     },
     "description": "Largest Solar System planet equatorial diameter (139,820 km)"
   },
@@ -952,11 +952,891 @@
     "svgUrl": "/silhouettes/sun.svg",
     "source": "Wikidata (Q525)",
     "viewBox": {
-      "x": -12,
-      "y": -12,
-      "width": 144,
-      "height": 144
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 998
     },
     "description": "Central G-type main-sequence star solar diameter (1,392,700 km)"
+  },
+  {
+    "id": "honeybee",
+    "name": "Honeybee",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.015,
+    "axis": "length",
+    "svgUrl": "/silhouettes/honeybee.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 413
+    },
+    "description": "Apis mellifera worker body length"
+  },
+  {
+    "id": "frog",
+    "name": "Common Frog",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.09,
+    "axis": "length",
+    "svgUrl": "/silhouettes/frog.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 654
+    },
+    "description": "Rana temporaria snout to vent"
+  },
+  {
+    "id": "house-mouse",
+    "name": "House Mouse",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.17,
+    "axis": "length",
+    "svgUrl": "/silhouettes/house_mouse.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 1000,
+      "height": 680
+    },
+    "description": "Mus musculus, tail included"
+  },
+  {
+    "id": "rabbit",
+    "name": "Rabbit",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.5,
+    "axis": "height",
+    "svgUrl": "/silhouettes/rabbit.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 707,
+      "height": 999
+    },
+    "description": "Sitting European rabbit, ears up"
+  },
+  {
+    "id": "flamingo",
+    "name": "Flamingo",
+    "category": "everyday",
+    "actualMeasurementMeters": 1.3,
+    "axis": "height",
+    "svgUrl": "/silhouettes/flamingo.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 790,
+      "height": 1000
+    },
+    "description": "Greater flamingo standing height"
+  },
+  {
+    "id": "red-kangaroo",
+    "name": "Red Kangaroo",
+    "category": "everyday",
+    "actualMeasurementMeters": 1.8,
+    "axis": "height",
+    "svgUrl": "/silhouettes/red_kangaroo.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 881,
+      "height": 999
+    },
+    "description": "Adult male standing upright"
+  },
+  {
+    "id": "lion",
+    "name": "Lion",
+    "category": "everyday",
+    "actualMeasurementMeters": 2.8,
+    "axis": "length",
+    "svgUrl": "/silhouettes/lion.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 610
+    },
+    "description": "Male lion, tail included"
+  },
+  {
+    "id": "horse",
+    "name": "Horse",
+    "category": "everyday",
+    "actualMeasurementMeters": 2.1,
+    "axis": "height",
+    "svgUrl": "/silhouettes/horse.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 695
+    },
+    "description": "Riding horse, ground to top of head"
+  },
+  {
+    "id": "cow",
+    "name": "Cow",
+    "category": "everyday",
+    "actualMeasurementMeters": 2.4,
+    "axis": "length",
+    "svgUrl": "/silhouettes/cow.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 635
+    },
+    "description": "Domestic cattle body length"
+  },
+  {
+    "id": "bottlenose-dolphin",
+    "name": "Bottlenose Dolphin",
+    "category": "everyday",
+    "actualMeasurementMeters": 3,
+    "axis": "length",
+    "svgUrl": "/silhouettes/bottlenose_dolphin.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 323
+    },
+    "description": "Adult total length"
+  },
+  {
+    "id": "great-white-shark",
+    "name": "Great White Shark",
+    "category": "everyday",
+    "actualMeasurementMeters": 4.5,
+    "axis": "length",
+    "svgUrl": "/silhouettes/great_white_shark.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 1000,
+      "height": 436
+    },
+    "description": "Adult total length"
+  },
+  {
+    "id": "saltwater-crocodile",
+    "name": "Saltwater Crocodile",
+    "category": "everyday",
+    "actualMeasurementMeters": 5,
+    "axis": "length",
+    "svgUrl": "/silhouettes/saltwater_crocodile.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 193
+    },
+    "description": "Large adult male total length"
+  },
+  {
+    "id": "ostrich",
+    "name": "Ostrich",
+    "category": "everyday",
+    "actualMeasurementMeters": 2.4,
+    "axis": "height",
+    "svgUrl": "/silhouettes/ostrich.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 867,
+      "height": 999
+    },
+    "description": "Adult standing height"
+  },
+  {
+    "id": "brown-bear",
+    "name": "Brown Bear",
+    "category": "everyday",
+    "actualMeasurementMeters": 2.2,
+    "axis": "length",
+    "svgUrl": "/silhouettes/brown_bear.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 557
+    },
+    "description": "Adult head and body length"
+  },
+  {
+    "id": "gorilla",
+    "name": "Gorilla",
+    "category": "everyday",
+    "actualMeasurementMeters": 1.7,
+    "axis": "height",
+    "svgUrl": "/silhouettes/gorilla.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 938,
+      "height": 999
+    },
+    "description": "Adult male, standing on knuckles to head height as drawn"
+  },
+  {
+    "id": "stegosaurus",
+    "name": "Stegosaurus",
+    "category": "everyday",
+    "actualMeasurementMeters": 9,
+    "axis": "length",
+    "svgUrl": "/silhouettes/stegosaurus.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 430
+    },
+    "description": "Stegosaurus stenops total length"
+  },
+  {
+    "id": "triceratops",
+    "name": "Triceratops",
+    "category": "everyday",
+    "actualMeasurementMeters": 8.5,
+    "axis": "length",
+    "svgUrl": "/silhouettes/triceratops.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 427
+    },
+    "description": "Total length"
+  },
+  {
+    "id": "brachiosaurus",
+    "name": "Brachiosaurus",
+    "category": "macro",
+    "actualMeasurementMeters": 12,
+    "axis": "height",
+    "svgUrl": "/silhouettes/brachiosaurus.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 541,
+      "height": 999
+    },
+    "description": "Height to top of head"
+  },
+  {
+    "id": "saguaro",
+    "name": "Saguaro Cactus",
+    "category": "macro",
+    "actualMeasurementMeters": 12,
+    "axis": "height",
+    "svgUrl": "/silhouettes/saguaro.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 312,
+      "height": 999
+    },
+    "description": "Mature saguaro"
+  },
+  {
+    "id": "redwood",
+    "name": "Giant Redwood (Hyperion)",
+    "category": "macro",
+    "actualMeasurementMeters": 115.9,
+    "axis": "height",
+    "svgUrl": "/silhouettes/redwood.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 296,
+      "height": 996
+    },
+    "description": "Hyperion, the tallest known living tree"
+  },
+  {
+    "id": "sunflower",
+    "name": "Sunflower",
+    "category": "everyday",
+    "actualMeasurementMeters": 2,
+    "axis": "height",
+    "svgUrl": "/silhouettes/sunflower.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 780,
+      "height": 1001
+    },
+    "description": "Tall garden sunflower"
+  },
+  {
+    "id": "oak",
+    "name": "Oak Tree",
+    "category": "macro",
+    "actualMeasurementMeters": 20,
+    "axis": "height",
+    "svgUrl": "/silhouettes/oak.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 1000,
+      "height": 966
+    },
+    "description": "Mature pedunculate oak"
+  },
+  {
+    "id": "coconut-palm",
+    "name": "Coconut Palm",
+    "category": "macro",
+    "actualMeasurementMeters": 25,
+    "axis": "height",
+    "svgUrl": "/silhouettes/coconut_palm.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 622,
+      "height": 999
+    },
+    "description": "Mature coconut palm"
+  },
+  {
+    "id": "pineapple",
+    "name": "Pineapple",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.3,
+    "axis": "height",
+    "svgUrl": "/silhouettes/pineapple.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 844,
+      "height": 1001
+    },
+    "description": "Whole fruit with crown"
+  },
+  {
+    "id": "wine-bottle",
+    "name": "Wine Bottle",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.3,
+    "axis": "height",
+    "svgUrl": "/silhouettes/wine_bottle.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 333,
+      "height": 1000
+    },
+    "description": "Standard 750 ml Bordeaux bottle"
+  },
+  {
+    "id": "soda-can",
+    "name": "Soda Can",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.122,
+    "axis": "height",
+    "svgUrl": "/silhouettes/soda_can.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 383,
+      "height": 1001
+    },
+    "description": "330 to 355 ml can"
+  },
+  {
+    "id": "chicken-egg",
+    "name": "Chicken Egg",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.057,
+    "axis": "height",
+    "svgUrl": "/silhouettes/chicken_egg.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 728,
+      "height": 999
+    },
+    "description": "Large hen egg"
+  },
+  {
+    "id": "pizza",
+    "name": "Pizza",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.35,
+    "axis": "diameter",
+    "svgUrl": "/silhouettes/pizza.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 999
+    },
+    "description": "Large pizza"
+  },
+  {
+    "id": "donut",
+    "name": "Doughnut",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.095,
+    "axis": "diameter",
+    "svgUrl": "/silhouettes/donut.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 999
+    },
+    "description": "Standard ring doughnut"
+  },
+  {
+    "id": "watermelon",
+    "name": "Watermelon",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.3,
+    "axis": "length",
+    "svgUrl": "/silhouettes/watermelon.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 690
+    },
+    "description": "Oblong watermelon"
+  },
+  {
+    "id": "golf-ball",
+    "name": "Golf Ball",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.0427,
+    "axis": "diameter",
+    "svgUrl": "/silhouettes/golf_ball.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 999
+    },
+    "description": "R&A minimum diameter 42.67 mm"
+  },
+  {
+    "id": "soccer-ball",
+    "name": "Football",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.22,
+    "axis": "diameter",
+    "svgUrl": "/silhouettes/soccer_ball.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 999
+    },
+    "description": "IFAB size 5"
+  },
+  {
+    "id": "basketball",
+    "name": "Basketball",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.24,
+    "axis": "diameter",
+    "svgUrl": "/silhouettes/basketball.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 999
+    },
+    "description": "FIBA size 7"
+  },
+  {
+    "id": "tennis-racket",
+    "name": "Tennis Racket",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.685,
+    "axis": "length",
+    "svgUrl": "/silhouettes/tennis_racket.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 1001,
+      "height": 372
+    },
+    "description": "Standard 27 inch racket"
+  },
+  {
+    "id": "baseball-bat",
+    "name": "Baseball Bat",
+    "category": "everyday",
+    "actualMeasurementMeters": 1.07,
+    "axis": "length",
+    "svgUrl": "/silhouettes/baseball_bat.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 1001,
+      "height": 97
+    },
+    "description": "MLB maximum 42 inches"
+  },
+  {
+    "id": "skateboard",
+    "name": "Skateboard",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.81,
+    "axis": "length",
+    "svgUrl": "/silhouettes/skateboard.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 252
+    },
+    "description": "Standard street deck"
+  },
+  {
+    "id": "surfboard",
+    "name": "Surfboard",
+    "category": "everyday",
+    "actualMeasurementMeters": 2.1,
+    "axis": "length",
+    "svgUrl": "/silhouettes/surfboard.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 345
+    },
+    "description": "7 foot funboard"
+  },
+  {
+    "id": "basketball-hoop",
+    "name": "Basketball Hoop",
+    "category": "everyday",
+    "actualMeasurementMeters": 3.05,
+    "axis": "height",
+    "svgUrl": "/silhouettes/basketball_hoop.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 691,
+      "height": 1000
+    },
+    "description": "Regulation rim height; drawn to the top of the backboard"
+  },
+  {
+    "id": "aa-battery",
+    "name": "AA Battery",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.0505,
+    "axis": "height",
+    "svgUrl": "/silhouettes/aa_battery.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 293,
+      "height": 1000
+    },
+    "description": "IEC 60086 AA, 50.5 mm"
+  },
+  {
+    "id": "light-bulb",
+    "name": "Light Bulb",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.11,
+    "axis": "height",
+    "svgUrl": "/silhouettes/light_bulb.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 559,
+      "height": 999
+    },
+    "description": "A60 bulb"
+  },
+  {
+    "id": "game-controller",
+    "name": "Game Controller",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.16,
+    "axis": "width",
+    "svgUrl": "/silhouettes/game_controller.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 528
+    },
+    "description": "Typical gamepad width"
+  },
+  {
+    "id": "desk-lamp",
+    "name": "Desk Lamp",
+    "category": "everyday",
+    "actualMeasurementMeters": 0.45,
+    "axis": "height",
+    "svgUrl": "/silhouettes/desk_lamp.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 924,
+      "height": 1000
+    },
+    "description": "Typical desk lamp"
+  },
+  {
+    "id": "refrigerator",
+    "name": "Refrigerator",
+    "category": "everyday",
+    "actualMeasurementMeters": 1.8,
+    "axis": "height",
+    "svgUrl": "/silhouettes/refrigerator.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 509,
+      "height": 1001
+    },
+    "description": "Tall fridge freezer"
+  },
+  {
+    "id": "hubble",
+    "name": "Hubble Space Telescope",
+    "category": "macro",
+    "actualMeasurementMeters": 13.2,
+    "axis": "length",
+    "svgUrl": "/silhouettes/hubble.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 1000,
+      "height": 972
+    },
+    "description": "NASA: 13.2 m long"
+  },
+  {
+    "id": "iss",
+    "name": "International Space Station",
+    "category": "macro",
+    "actualMeasurementMeters": 109,
+    "axis": "width",
+    "svgUrl": "/silhouettes/iss.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 587
+    },
+    "description": "NASA: 109 m across"
+  },
+  {
+    "id": "formula-1-car",
+    "name": "Formula 1 Car",
+    "category": "everyday",
+    "actualMeasurementMeters": 5.6,
+    "axis": "length",
+    "svgUrl": "/silhouettes/formula_1_car.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 1000,
+      "height": 332
+    },
+    "description": "FIA car length about 5.6 m"
+  },
+  {
+    "id": "double-decker",
+    "name": "London Double-Decker",
+    "category": "everyday",
+    "actualMeasurementMeters": 4.4,
+    "axis": "height",
+    "svgUrl": "/silhouettes/double_decker.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 717,
+      "height": 999
+    },
+    "description": "New Routemaster height 4.4 m"
+  },
+  {
+    "id": "airbus-a380",
+    "name": "Airbus A380",
+    "category": "macro",
+    "actualMeasurementMeters": 72.7,
+    "axis": "length",
+    "svgUrl": "/silhouettes/airbus_a380.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 479
+    },
+    "description": "Airbus: 72.72 m"
+  },
+  {
+    "id": "concorde",
+    "name": "Concorde",
+    "category": "macro",
+    "actualMeasurementMeters": 61.7,
+    "axis": "length",
+    "svgUrl": "/silhouettes/concorde.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 998,
+      "height": 304
+    },
+    "description": "61.66 m"
+  },
+  {
+    "id": "hot-air-balloon",
+    "name": "Hot Air Balloon",
+    "category": "macro",
+    "actualMeasurementMeters": 20,
+    "axis": "height",
+    "svgUrl": "/silhouettes/hot_air_balloon.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 703,
+      "height": 999
+    },
+    "description": "Typical sport balloon"
+  },
+  {
+    "id": "helicopter",
+    "name": "Helicopter",
+    "category": "macro",
+    "actualMeasurementMeters": 12,
+    "axis": "length",
+    "svgUrl": "/silhouettes/helicopter.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 826
+    },
+    "description": "Light helicopter including rotor"
+  },
+  {
+    "id": "big-ben",
+    "name": "Big Ben",
+    "category": "macro",
+    "actualMeasurementMeters": 96,
+    "axis": "height",
+    "svgUrl": "/silhouettes/big_ben.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 143,
+      "height": 1001
+    },
+    "description": "Elizabeth Tower, 96 m"
+  },
+  {
+    "id": "pisa-tower",
+    "name": "Leaning Tower of Pisa",
+    "category": "macro",
+    "actualMeasurementMeters": 57,
+    "axis": "height",
+    "svgUrl": "/silhouettes/pisa_tower.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 296,
+      "height": 1001
+    },
+    "description": "About 57 m at the high side"
+  },
+  {
+    "id": "taj-mahal",
+    "name": "Taj Mahal",
+    "category": "macro",
+    "actualMeasurementMeters": 73,
+    "axis": "height",
+    "svgUrl": "/silhouettes/taj_mahal.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 1001,
+      "height": 937
+    },
+    "description": "73 m including finial"
+  },
+  {
+    "id": "windmill",
+    "name": "Windmill",
+    "category": "macro",
+    "actualMeasurementMeters": 25,
+    "axis": "height",
+    "svgUrl": "/silhouettes/windmill.svg",
+    "source": "Typical published figure",
+    "viewBox": {
+      "x": 0,
+      "y": 0,
+      "width": 999,
+      "height": 882
+    },
+    "description": "Traditional smock mill including sails"
   }
 ]

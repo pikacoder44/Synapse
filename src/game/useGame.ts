@@ -16,6 +16,7 @@ import {
   type Viewport,
 } from "./geometry";
 import { calculateScore, percentError } from "./scoring";
+import { prefersReducedMotion } from "@/motion/reducedMotion";
 import { pickRandomPuzzle, generateGameSession } from "./puzzles";
 import { initialGuessScaleFor } from "@/games/scale-guess/data/items";
 import type { GamePhase, Puzzle, RoundRecord } from "./types";
@@ -336,11 +337,9 @@ function reducer(state: GameState | null, action: Action): GameState | null {
       const nextAverageError =
         nextRoundErrors.reduce((sum, e) => sum + e, 0) / nextRoundErrors.length;
       const nextTotalElapsedMs = nextRoundElapsed.reduce((sum, t) => sum + t, 0);
-      const isFinished = state.currentRound >= state.totalRounds;
-
       const lockedBase: GameState = {
         ...state,
-        phase: isFinished ? "FINISHED" : "RESULT",
+        phase: "RESULT",
         finalGuessScale: guess,
         roundScores: nextRoundScores,
         roundErrors: nextRoundErrors,
@@ -361,9 +360,9 @@ function reducer(state: GameState | null, action: Action): GameState | null {
       };
     }
     case "nextRound": {
-      if (state.phase !== "RESULT" || state.currentRound >= state.totalRounds) {
-        return state;
-      }
+      if (state.phase !== "RESULT") return state;
+      // The last round shows its result like any other; the summary comes after it
+      if (state.currentRound >= state.totalRounds) return { ...state, phase: "FINISHED" };
       const rawPuzzle = action.puzzle;
       const isActionPuzzleValid =
         rawPuzzle &&
@@ -447,6 +446,7 @@ export function useGame() {
   const animateCameraTo = (targetCamera: Camera, duration = 300) => {
     if (!state) return;
     if (animRef.current) cancelAnimationFrame(animRef.current);
+    if (prefersReducedMotion()) return dispatch({ type: "setCamera", camera: targetCamera });
 
     const startCam = { ...state.camera };
     const startTime = performance.now();

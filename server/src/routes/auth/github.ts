@@ -1,6 +1,8 @@
 import { Router, Request, Response } from "express";
-import pool from "../../db.js";
-import { UserRow, signToken, publicUser, sanitizeUsername } from "./utils.js";
+import pool, { isUsingMemoryStore } from "../../db.js";
+import { UserRow, publicUser, sanitizeUsername, LINK_REFUSED, emailToAdd } from "./utils.js";
+import { startSession } from "../../session.js";
+import { rateLimit } from "../../middleware/rateLimit.js";
 
 const router = Router();
 
@@ -47,7 +49,8 @@ export async function handleGitHubCallback(
   res: Response,
 ): Promise<void> {
   const code = typeof req.query.code === "string" ? req.query.code : undefined;
-  const clientOrigin = process.env.CORS_ORIGIN || "http://localhost:5173";
+  const clientOrigin = (process.env.CORS_ORIGIN || "http://localhost:5173").split(",")[0].trim();
+  const state = typeof req.query.state === "string" ? req.query.state : "";
 
   if (!code) {
     res.redirect(`${clientOrigin}/?auth_error=missing_github_code`);
@@ -55,21 +58,21 @@ export async function handleGitHubCallback(
   }
 
   // Redirect back to frontend with the authorization code parameter
-  res.redirect(`${clientOrigin}/?code=${encodeURIComponent(code)}`);
+  res.redirect(`${clientOrigin}/?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`);
 }
 
 // ---------------------------------------------------------------------------
 // POST /github (or POST /)
 // ---------------------------------------------------------------------------
 /**
- * Verify GitHub OAuth credentials (via code exchange or access_token) and authenticate user.
- * Body: { code?: string, access_token?: string, mock?: boolean }
+ * Exchange a GitHub authorization code and authenticate the user.
+ * Body: { code?: string, mock?: boolean }
  */
 export async function handleGitHubAuth(
   req: Request,
   res: Response,
 ): Promise<void> {
-  const { code, access_token, mock } = req.body ?? {};
+  const { code, mock } = req.body ?? {};
 
   let githubId: string | null = null;
   let username: string | null = null;
@@ -78,10 +81,8 @@ export async function handleGitHubAuth(
   let avatarUrl: string | null = null;
 
   try {
-    let gitHubAccessToken =
-      typeof access_token === "string" && access_token.trim()
-        ? access_token.trim()
-        : null;
+    // Only a code exchanged with our own secret: a token from another app proves nothing
+    let gitHubAccessToken: string | null = null;
 
     // 1. If authorization code is provided, exchange it for a GitHub access token
     if (!gitHubAccessToken && typeof code === "string" && code.trim()) {
@@ -94,6 +95,7 @@ export async function handleGitHubAuth(
           "https://github.com/login/oauth/access_token",
           {
             method: "POST",
+            signal: AbortSignal.timeout(8000),
             headers: {
               "Content-Type": "application/json",
               Accept: "application/json",
@@ -120,11 +122,7 @@ export async function handleGitHubAuth(
               "[GitHub Auth] Token exchange failed:",
               tokenData.error_description || tokenData.error,
             );
-            res.status(401).json({
-              error:
-                tokenData.error_description ||
-                "Failed to exchange GitHub authorization code.",
-            });
+            res.status(401).json({ error: "Failed to exchange GitHub authorization code." });
             return;
           }
         } else {
@@ -139,6 +137,7 @@ export async function handleGitHubAuth(
     // 2. Query GitHub User API with access token
     if (gitHubAccessToken) {
       const userRes = await fetch("https://api.github.com/user", {
+        signal: AbortSignal.timeout(8000),
         headers: {
           Authorization: `Bearer ${gitHubAccessToken}`,
           Accept: "application/vnd.github.v3+json",
@@ -158,19 +157,17 @@ export async function handleGitHubAuth(
         login: string;
         name?: string | null;
         avatar_url?: string | null;
-        email?: string | null;
       };
 
       githubId = String(ghData.id);
       username = ghData.login;
       profileName = ghData.name || ghData.login;
       avatarUrl = ghData.avatar_url || null;
-      profileEmail = ghData.email ? ghData.email.trim().toLowerCase() : null;
-
-      // If user's email is private, fetch from /user/emails
-      if (!profileEmail) {
+      // Only an address GitHub lists as verified is trusted; the public profile field is not
+      {
         try {
           const emailsRes = await fetch("https://api.github.com/user/emails", {
+            signal: AbortSignal.timeout(8000),
             headers: {
               Authorization: `Bearer ${gitHubAccessToken}`,
               Accept: "application/vnd.github.v3+json",
@@ -186,8 +183,7 @@ export async function handleGitHubAuth(
             }>;
             const primary =
               emails.find((e) => e.primary && e.verified) ||
-              emails.find((e) => e.verified) ||
-              emails[0];
+              emails.find((e) => e.verified);
             if (primary?.email) {
               profileEmail = primary.email.trim().toLowerCase();
             }
@@ -196,8 +192,9 @@ export async function handleGitHubAuth(
           console.warn("[GitHub Auth] Could not retrieve private email:", emailErr);
         }
       }
-    } else if (mock || !githubClientId || !githubClientSecret) {
-      // 3. Fallback mock profile for local testing when GitHub App credentials are not yet configured in .env
+    } else if (isUsingMemoryStore && (mock || !githubClientId || !githubClientSecret)) {
+      // 3. Fallback mock profile for local testing when GitHub App credentials are not yet configured in .env.
+      // In-memory store only: it must never create or sign in a made-up account in a real database.
       console.log(
         "[GitHub Auth] Using fallback GitHub Explorer profile (development/testing mode).",
       );
@@ -236,7 +233,7 @@ export async function handleGitHubAuth(
              updated_at = NOW()
          WHERE id = $4
          RETURNING *`,
-        [profileName, avatarUrl, profileEmail, user.id],
+        [profileName, avatarUrl, await emailToAdd(user, profileEmail), user.id],
       );
       user = updatedRows[0] || user;
     }
@@ -248,6 +245,10 @@ export async function handleGitHubAuth(
         [profileEmail],
       );
       user = emailRows[0];
+      if (user && !user.email_verified) {
+        res.status(409).json({ error: LINK_REFUSED });
+        return;
+      }
 
       if (user) {
         const { rows: updatedRows } = await pool.query<UserRow>(
@@ -284,7 +285,7 @@ export async function handleGitHubAuth(
         `INSERT INTO users (username, name, email, github_id, avatar_url, email_verified)
          VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING id, username, name, email, google_id, github_id, avatar_url, email_verified, created_at`,
-        [finalUsername, profileName, profileEmail, githubId, avatarUrl, true],
+        [finalUsername, profileName, profileEmail, githubId, avatarUrl, Boolean(profileEmail)],
       );
       user = newRows[0];
     }
@@ -297,19 +298,15 @@ export async function handleGitHubAuth(
       return;
     }
 
-    const token = signToken(user.id, user.username);
-    res.status(200).json({ token, user: publicUser(user) });
+    startSession(req, res, user.id, user.username);
+    res.status(200).json({ user: publicUser(user) });
   } catch (err: unknown) {
     console.error("GitHub auth error:", err);
-    res.status(500).json({
-      error:
-        err instanceof Error ? err.message : "GitHub authentication failed.",
-    });
+    res.status(500).json({ error: "GitHub authentication failed." });
   }
 }
 
-router.post("/github", handleGitHubAuth);
-router.post("/", handleGitHubAuth);
+router.post("/github", rateLimit({ name: "oauth", max: 30, windowSeconds: 900 }), handleGitHubAuth);
 router.get("/github/callback", handleGitHubCallback);
 router.get("/callback", handleGitHubCallback);
 

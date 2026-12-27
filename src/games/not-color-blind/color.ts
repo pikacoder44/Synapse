@@ -86,10 +86,15 @@ export function getPerceivedLuminance(hsb: ColorHSB): number {
 }
 
 /**
- * Check if color is light (perceived luminance > 135) to determine text contrast.
+ * Check if color is light (black text reads better on it than white) to determine text contrast.
  */
 export function isLightColor(hsb: ColorHSB): boolean {
-  return getPerceivedLuminance(hsb) > 135;
+  // WCAG relative luminance; 0.179 is where black and white text contrast equally
+  const [r, g, b] = Object.values(hsbToRgb(hsb)).map((c) => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179;
 }
 
 /**

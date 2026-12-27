@@ -1,12 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
+import { isRevoked, readCookieToken, verifyToken, type JwtPayload } from '../session.js';
 
-export interface JwtPayload {
-  userId: number;
-  username: string;
-}
-
-const JWT_FALLBACK_SECRET = 'scaleguess-jwt-development-secret-key-change-in-production';
+export type { JwtPayload };
 
 /** Extend Express Request to carry the decoded JWT payload */
 declare global {
@@ -14,39 +9,49 @@ declare global {
   namespace Express {
     interface Request {
       user?: JwtPayload;
+      sessionToken?: string;
     }
   }
 }
 
 /**
+ * Cookie-authenticated writes must carry this header. A page on another site cannot set it without a
+ * CORS preflight, which only allowed origins pass. Bearer requests are not sent by browsers on their own.
+ */
+export function requireCsrfHeader(req: Request, res: Response, next: NextFunction) {
+  const safe = req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS';
+  if (safe || req.headers['x-synapse-csrf'] || req.headers.authorization?.startsWith('Bearer ')) {
+    next();
+    return;
+  }
+  res.status(403).json({ error: 'Request blocked. Reload the page and try again.' });
+}
+
+/**
  * Optional auth middleware.
- * Parses a Bearer token if present and attaches `req.user`.
+ * Reads the session cookie (or a Bearer token) and attaches `req.user`.
  * Calls next() regardless – routes decide whether auth is required.
  */
-export function optionalAuth(req: Request, _res: Response, next: NextFunction) {
-  const authHeader = req.headers.authorization;
-  if (authHeader?.startsWith('Bearer ')) {
-    const token = authHeader.slice(7);
-    try {
-      const secret = process.env.JWT_SECRET || JWT_FALLBACK_SECRET;
-      req.user = jwt.verify(token, secret) as JwtPayload;
-    } catch {
-      // Invalid / expired token – just ignore, treat as guest
-    }
+export async function optionalAuth(req: Request, _res: Response, next: NextFunction) {
+  const header = req.headers.authorization;
+  const token = header?.startsWith('Bearer ') ? header.slice(7) : readCookieToken(req);
+  const payload = token ? verifyToken(token) : null;
+  // A database error here rejects, and Express answers 500: never treat it as signed in
+  if (token && payload && !(await isRevoked(token))) {
+    req.user = payload;
+    req.sessionToken = token;
   }
   next();
 }
 
 /**
  * Strict auth middleware.
- * Returns 401 if no valid token is present.
+ * Returns 401 if no valid session is present.
  */
 export function requireAuth(req: Request, res: Response, next: NextFunction) {
-  optionalAuth(req, res, () => {
-    if (!req.user) {
-      res.status(401).json({ error: 'Authentication required to submit scores' });
-      return;
-    }
-    next();
-  });
+  if (!req.user) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+  next();
 }

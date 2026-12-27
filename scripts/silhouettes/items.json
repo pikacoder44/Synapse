@@ -1,0 +1,1502 @@
+[
+ {
+  "id": "water-molecule",
+  "name": "Water Molecule",
+  "category": "micro",
+  "metres": 2.8e-10,
+  "axis": "diameter",
+  "description": "Water molecule (H₂O) van der Waals diameter (~0.28 nm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "nature"
+  ]
+ },
+ {
+  "id": "dna-strand",
+  "name": "DNA Double Helix",
+  "category": "micro",
+  "metres": 2.5e-09,
+  "axis": "width",
+  "description": "Width of a canonical B-form DNA double helix (~2.5 nm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "nature"
+  ]
+ },
+ {
+  "id": "coronavirus",
+  "name": "Coronavirus Particle",
+  "category": "micro",
+  "metres": 1.2e-07,
+  "axis": "diameter",
+  "description": "SARS-CoV-2 spherical viral capsid diameter (~120 nm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "nature"
+  ]
+ },
+ {
+  "id": "bacteriophage",
+  "name": "Bacteriophage T4",
+  "category": "micro",
+  "metres": 2e-07,
+  "axis": "height",
+  "description": "T4 bacteriophage virus total vertical height (~200 nm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "nature"
+  ]
+ },
+ {
+  "id": "red-blood-cell",
+  "name": "Red Blood Cell",
+  "category": "micro",
+  "metres": 7.5e-06,
+  "axis": "diameter",
+  "description": "Human erythrocyte biconcave disc diameter (~7.5 µm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "nature"
+  ]
+ },
+ {
+  "id": "human-hair",
+  "name": "Human Hair Width",
+  "category": "micro",
+  "metres": 8e-05,
+  "axis": "width",
+  "description": "Average thickness of a human hair strand (~80 µm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "nature"
+  ]
+ },
+ {
+  "id": "tardigrade",
+  "name": "Tardigrade (Water Bear)",
+  "category": "micro",
+  "metres": 0.0005,
+  "axis": "length",
+  "description": "Microscopic eight-legged water bear body length (~0.5 mm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "animals",
+   "nature"
+  ]
+ },
+ {
+  "id": "grain-of-sand",
+  "name": "Grain of Sand",
+  "category": "micro",
+  "metres": 0.001,
+  "axis": "diameter",
+  "description": "Coarse sand grain average diameter (~1 mm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "nature"
+  ]
+ },
+ {
+  "id": "ant",
+  "name": "Worker Ant",
+  "category": "micro",
+  "metres": 0.004,
+  "axis": "length",
+  "description": "Common black garden worker ant body length (~4 mm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "animals"
+  ]
+ },
+ {
+  "id": "housefly",
+  "name": "Common Housefly",
+  "category": "everyday",
+  "metres": 0.007,
+  "axis": "length",
+  "description": "Adult Musca domestica housefly body length (~7 mm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "animals"
+  ]
+ },
+ {
+  "id": "quarter-coin",
+  "name": "US Quarter Coin",
+  "category": "everyday",
+  "metres": 0.02426,
+  "axis": "diameter",
+  "description": "Official United States quarter dollar diameter (24.26 mm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "everyday"
+  ]
+ },
+ {
+  "id": "tennis-ball",
+  "name": "Tennis Ball",
+  "category": "everyday",
+  "metres": 0.067,
+  "axis": "diameter",
+  "description": "ITF regulation tennis ball diameter (6.7 cm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "everyday",
+   "sports"
+  ]
+ },
+ {
+  "id": "coffee-mug",
+  "name": "Ceramic Coffee Mug",
+  "category": "everyday",
+  "metres": 0.1,
+  "axis": "height",
+  "description": "Standard kitchen ceramic mug vertical height (10 cm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "everyday",
+   "food"
+  ]
+ },
+ {
+  "id": "iphone",
+  "name": "iPhone 15",
+  "category": "everyday",
+  "metres": 0.1476,
+  "axis": "height",
+  "description": "Apple iPhone 15 standard smartphone vertical height (14.76 cm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "everyday",
+   "technology"
+  ]
+ },
+ {
+  "id": "banana",
+  "name": "Banana",
+  "category": "everyday",
+  "metres": 0.18,
+  "axis": "length",
+  "description": "Medium Cavendish banana horizontal tip-to-stem length (18 cm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "everyday",
+   "food"
+  ]
+ },
+ {
+  "id": "laptop",
+  "name": "Laptop Computer",
+  "category": "everyday",
+  "metres": 0.31,
+  "axis": "width",
+  "description": "13-inch modern laptop computer horizontal width (31 cm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "everyday",
+   "technology"
+  ]
+ },
+ {
+  "id": "cat",
+  "name": "Domestic Cat",
+  "category": "everyday",
+  "metres": 0.46,
+  "axis": "length",
+  "description": "Average adult domestic cat head-and-body length (46 cm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "animals"
+  ]
+ },
+ {
+  "id": "dog",
+  "name": "Golden Retriever Dog",
+  "category": "everyday",
+  "metres": 0.8,
+  "axis": "length",
+  "description": "Adult Golden Retriever nose-to-rump body length (80 cm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "animals"
+  ]
+ },
+ {
+  "id": "guitar",
+  "name": "Acoustic Guitar",
+  "category": "everyday",
+  "metres": 1.0,
+  "axis": "height",
+  "description": "Full-size standard acoustic guitar total vertical height (100 cm)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "everyday"
+  ]
+ },
+ {
+  "id": "penguin",
+  "name": "Emperor Penguin",
+  "category": "everyday",
+  "metres": 1.15,
+  "axis": "height",
+  "description": "Adult Emperor penguin upright standing height (1.15 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "animals"
+  ]
+ },
+ {
+  "id": "child",
+  "name": "School Child",
+  "category": "everyday",
+  "metres": 1.2,
+  "axis": "height",
+  "description": "Average 7-year-old child upright standing height (1.20 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "everyday"
+  ]
+ },
+ {
+  "id": "polar-bear",
+  "name": "Polar Bear",
+  "category": "everyday",
+  "metres": 2.5,
+  "axis": "length",
+  "description": "Adult male polar bear quadrupedal body length (2.50 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "animals"
+  ]
+ },
+ {
+  "id": "human",
+  "name": "Adult Human",
+  "category": "everyday",
+  "metres": 1.75,
+  "axis": "height",
+  "description": "Global average adult human standing height (1.75 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "everyday"
+  ]
+ },
+ {
+  "id": "bicycle",
+  "name": "Commuter Bicycle",
+  "category": "everyday",
+  "metres": 1.75,
+  "axis": "length",
+  "description": "Standard adult commuter bicycle wheel-to-wheel length (1.75 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "everyday",
+   "vehicles",
+   "sports"
+  ]
+ },
+ {
+  "id": "door",
+  "name": "Standard Interior Door",
+  "category": "everyday",
+  "metres": 2.03,
+  "axis": "height",
+  "description": "Standard architectural interior door vertical height (2.03 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "everyday",
+   "architecture"
+  ]
+ },
+ {
+  "id": "motorcycle",
+  "name": "Cruiser Motorcycle",
+  "category": "everyday",
+  "metres": 2.15,
+  "axis": "length",
+  "description": "Standard cruiser motorcycle bumper-to-bumper length (2.15 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "vehicles"
+  ]
+ },
+ {
+  "id": "piano",
+  "name": "Concert Grand Piano",
+  "category": "everyday",
+  "metres": 2.75,
+  "axis": "length",
+  "description": "Concert grand piano lengthwise casing dimension (2.75 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "everyday"
+  ]
+ },
+ {
+  "id": "elephant",
+  "name": "African Bush Elephant",
+  "category": "everyday",
+  "metres": 3.3,
+  "axis": "height",
+  "description": "Adult African bush elephant shoulder height (3.30 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "animals"
+  ]
+ },
+ {
+  "id": "car-sedan",
+  "name": "Sedan Family Car",
+  "category": "everyday",
+  "metres": 4.5,
+  "axis": "length",
+  "description": "Mid-size family passenger sedan bumper-to-bumper length (4.50 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "vehicles"
+  ]
+ },
+ {
+  "id": "giraffe",
+  "name": "Adult Giraffe",
+  "category": "macro",
+  "metres": 5.5,
+  "axis": "height",
+  "description": "Adult bull giraffe total vertical height to ossicones (5.50 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "animals"
+  ]
+ },
+ {
+  "id": "school-bus",
+  "name": "American School Bus",
+  "category": "macro",
+  "metres": 12.0,
+  "axis": "length",
+  "description": "Full-size American school bus overall length (12.0 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "vehicles"
+  ]
+ },
+ {
+  "id": "trex",
+  "name": "Tyrannosaurus Rex",
+  "category": "macro",
+  "metres": 12.3,
+  "axis": "length",
+  "description": "Adult Tyrannosaurus rex skeleton snout-to-tail length (12.3 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "animals"
+  ]
+ },
+ {
+  "id": "tennis-court",
+  "name": "Regulation Tennis Court",
+  "category": "macro",
+  "metres": 23.77,
+  "axis": "length",
+  "description": "ITF official regulation tennis court baseline length (23.77 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "architecture",
+   "sports"
+  ]
+ },
+ {
+  "id": "blue-whale",
+  "name": "Blue Whale",
+  "category": "macro",
+  "metres": 27.1,
+  "axis": "length",
+  "description": "Adult blue whale rostrum-to-fluke total body length (27.1 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "animals"
+  ]
+ },
+ {
+  "id": "boeing-737",
+  "name": "Boeing 737 Airliner",
+  "category": "macro",
+  "metres": 35.5,
+  "axis": "length",
+  "description": "Commercial Boeing 737 twin-jet fuselage length (35.5 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "vehicles"
+  ]
+ },
+ {
+  "id": "statue-of-liberty",
+  "name": "Statue of Liberty",
+  "category": "macro",
+  "metres": 46.0,
+  "axis": "height",
+  "description": "Statue height from heel to the tip of the torch (46.0 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "architecture"
+  ]
+ },
+ {
+  "id": "colosseum",
+  "name": "Rome Colosseum",
+  "category": "macro",
+  "metres": 48.0,
+  "axis": "height",
+  "description": "Flavian Amphitheatre exterior travertine wall height (48.0 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "architecture"
+  ]
+ },
+ {
+  "id": "swimming-pool",
+  "name": "Olympic Swimming Pool",
+  "category": "macro",
+  "metres": 50.0,
+  "axis": "length",
+  "description": "World Aquatics official Olympic competition pool length (50.0 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "architecture",
+   "sports"
+  ]
+ },
+ {
+  "id": "space-shuttle",
+  "name": "Space Shuttle Stack",
+  "category": "macro",
+  "metres": 56.1,
+  "axis": "height",
+  "description": "NASA Space Shuttle launch vehicle stack total height (56.1 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "vehicles"
+  ]
+ },
+ {
+  "id": "football-pitch",
+  "name": "FIFA Football Pitch",
+  "category": "macro",
+  "metres": 105.0,
+  "axis": "length",
+  "description": "FIFA standard international soccer pitch touchline length (105 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "architecture",
+   "sports"
+  ]
+ },
+ {
+  "id": "saturn-v",
+  "name": "Saturn V Moon Rocket",
+  "category": "macro",
+  "metres": 110.65,
+  "axis": "height",
+  "description": "Apollo program Saturn V three-stage rocket total height (110.65 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "vehicles"
+  ]
+ },
+ {
+  "id": "pyramid-giza",
+  "name": "Great Pyramid of Giza",
+  "category": "macro",
+  "metres": 138.8,
+  "axis": "height",
+  "description": "Ancient Egyptian Great Pyramid present-day height (138.8 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "architecture"
+  ]
+ },
+ {
+  "id": "wind-turbine",
+  "name": "Offshore Wind Turbine",
+  "category": "macro",
+  "metres": 150.0,
+  "axis": "height",
+  "description": "Commercial offshore wind turbine tip height (150 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "architecture"
+  ]
+ },
+ {
+  "id": "titanic",
+  "name": "RMS Titanic",
+  "category": "macro",
+  "metres": 269.1,
+  "axis": "length",
+  "description": "Olympic-class ocean liner total length overall (269.1 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "vehicles"
+  ]
+ },
+ {
+  "id": "eiffel-tower",
+  "name": "Eiffel Tower",
+  "category": "macro",
+  "metres": 324.0,
+  "axis": "height",
+  "description": "Paris wrought-iron lattice landmark total architectural height (324 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "architecture"
+  ]
+ },
+ {
+  "id": "empire-state",
+  "name": "Empire State Building",
+  "category": "macro",
+  "metres": 443.2,
+  "axis": "height",
+  "description": "Manhattan Art Deco skyscraper height to spire tip (443.2 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "architecture"
+  ]
+ },
+ {
+  "id": "seawise-giant",
+  "name": "Seawise Giant Supertanker",
+  "category": "macro",
+  "metres": 458.45,
+  "axis": "length",
+  "description": "Longest self-propelled ship ever built length overall (458.45 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "vehicles"
+  ]
+ },
+ {
+  "id": "burj-khalifa",
+  "name": "Burj Khalifa",
+  "category": "macro",
+  "metres": 828.0,
+  "axis": "height",
+  "description": "World's tallest artificial structure total architectural height (828 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "architecture"
+  ]
+ },
+ {
+  "id": "golden-gate",
+  "name": "Golden Gate Bridge",
+  "category": "macro",
+  "metres": 2737.0,
+  "axis": "length",
+  "description": "San Francisco suspension bridge total length (2,737 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "architecture"
+  ]
+ },
+ {
+  "id": "mount-everest",
+  "name": "Mount Everest",
+  "category": "cosmic",
+  "metres": 8849.0,
+  "axis": "height",
+  "description": "Earth's highest mountain peak elevation above sea level (8,849 m)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "cosmic"
+  ]
+ },
+ {
+  "id": "neutron-star",
+  "name": "Neutron Star",
+  "category": "cosmic",
+  "metres": 20000.0,
+  "axis": "diameter",
+  "description": "Dense collapsed stellar core typical diameter (20 km)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "cosmic"
+  ]
+ },
+ {
+  "id": "olympus-mons",
+  "name": "Olympus Mons Volcano",
+  "category": "cosmic",
+  "metres": 21900.0,
+  "axis": "height",
+  "description": "Martian shield volcano peak height above datum (21.9 km)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "cosmic"
+  ]
+ },
+ {
+  "id": "ceres",
+  "name": "Dwarf Planet Ceres",
+  "category": "cosmic",
+  "metres": 939400.0,
+  "axis": "diameter",
+  "description": "Asteroid belt dwarf planet mean spherical diameter (939.4 km)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "cosmic"
+  ]
+ },
+ {
+  "id": "moon",
+  "name": "The Moon",
+  "category": "cosmic",
+  "metres": 3474800.0,
+  "axis": "diameter",
+  "description": "Earth's natural satellite equatorial diameter (3,474.8 km)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "cosmic"
+  ]
+ },
+ {
+  "id": "mercury",
+  "name": "Planet Mercury",
+  "category": "cosmic",
+  "metres": 4879400.0,
+  "axis": "diameter",
+  "description": "Innermost terrestrial planet equatorial diameter (4,879.4 km)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "cosmic"
+  ]
+ },
+ {
+  "id": "mars",
+  "name": "Planet Mars",
+  "category": "cosmic",
+  "metres": 6779000.0,
+  "axis": "diameter",
+  "description": "Red planet equatorial diameter (6,779 km)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "cosmic"
+  ]
+ },
+ {
+  "id": "earth",
+  "name": "Planet Earth",
+  "category": "cosmic",
+  "metres": 12742000.0,
+  "axis": "diameter",
+  "description": "Earth mean spherical diameter (12,742 km)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "cosmic"
+  ]
+ },
+ {
+  "id": "saturn",
+  "name": "Planet Saturn",
+  "category": "cosmic",
+  "metres": 116464000.0,
+  "axis": "diameter",
+  "description": "Ringed gas giant planetary equatorial diameter (116,464 km)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "cosmic"
+  ]
+ },
+ {
+  "id": "jupiter",
+  "name": "Planet Jupiter",
+  "category": "cosmic",
+  "metres": 139820000.0,
+  "axis": "diameter",
+  "description": "Largest Solar System planet equatorial diameter (139,820 km)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "cosmic"
+  ]
+ },
+ {
+  "id": "sun",
+  "name": "The Sun",
+  "category": "cosmic",
+  "metres": 1392700000.0,
+  "axis": "diameter",
+  "description": "Central G-type main-sequence star solar diameter (1,392,700 km)",
+  "sourceNote": "existing calibrated value",
+  "topics": [
+   "cosmic"
+  ]
+ },
+ {
+  "id": "spongebob",
+  "name": "SpongeBob SquarePants",
+  "category": "everyday",
+  "metres": 0.1016,
+  "axis": "height",
+  "description": "Nickelodeon canonical height: 4 inches (~10.16 cm)",
+  "sourceNote": "Nickelodeon canonical height: 4 inches (~10.16 cm)",
+  "topics": [
+   "pop-culture"
+  ]
+ },
+ {
+  "id": "pikachu",
+  "name": "Pikachu",
+  "category": "everyday",
+  "metres": 0.4,
+  "axis": "height",
+  "description": "Official Pokédex entry: 1 ft 4 in (0.4 m)",
+  "sourceNote": "Official Pokédex entry: 1 ft 4 in (0.4 m)",
+  "topics": [
+   "pop-culture"
+  ]
+ },
+ {
+  "id": "mario",
+  "name": "Mario",
+  "category": "everyday",
+  "metres": 1.55,
+  "axis": "height",
+  "description": "Nintendo canonical standing height: 1.55 m (5 ft 1 in)",
+  "sourceNote": "Nintendo canonical standing height: 1.55 m (5 ft 1 in)",
+  "topics": [
+   "pop-culture"
+  ]
+ },
+ {
+  "id": "master-chief",
+  "name": "Master Chief (John-117)",
+  "category": "everyday",
+  "metres": 2.18,
+  "axis": "height",
+  "description": "Spartan-II in MJOLNIR powered assault armor: 2.18 m (7 ft 2 in)",
+  "sourceNote": "Spartan-II in MJOLNIR powered assault armor: 2.18 m (7 ft 2 in)",
+  "topics": [
+   "pop-culture"
+  ]
+ },
+ {
+  "id": "optimus-prime",
+  "name": "Optimus Prime",
+  "category": "everyday",
+  "metres": 6.0,
+  "axis": "height",
+  "description": "Autobot Commander standing robot height: ~6 m (20 ft)",
+  "sourceNote": "Autobot Commander standing robot height: ~6 m (20 ft)",
+  "topics": [
+   "pop-culture"
+  ]
+ },
+ {
+  "id": "iron-giant",
+  "name": "The Iron Giant",
+  "category": "macro",
+  "metres": 15.24,
+  "axis": "height",
+  "description": "Brad Bird film canonical height: 50 feet (15.24 m)",
+  "sourceNote": "Brad Bird film canonical height: 50 feet (15.24 m)",
+  "topics": [
+   "pop-culture"
+  ]
+ },
+ {
+  "id": "colossal-titan",
+  "name": "Colossal Titan",
+  "category": "macro",
+  "metres": 60.0,
+  "axis": "height",
+  "description": "Attack on Titan canonical 60-meter class titan",
+  "sourceNote": "Attack on Titan canonical 60-meter class titan",
+  "topics": [
+   "pop-culture"
+  ]
+ },
+ {
+  "id": "godzilla",
+  "name": "Godzilla",
+  "category": "macro",
+  "metres": 119.8,
+  "axis": "height",
+  "description": "MonsterVerse / King of the Monsters canonical height: 119.8 m",
+  "sourceNote": "MonsterVerse / King of the Monsters canonical height: 119.8 m",
+  "topics": [
+   "pop-culture"
+  ]
+ },
+ {
+  "id": "honeybee",
+  "name": "Honeybee",
+  "category": "everyday",
+  "metres": 0.015,
+  "axis": "length",
+  "description": "Apis mellifera worker body length",
+  "topics": [
+   "animals"
+  ],
+  "sourceNote": "typical published figure: Apis mellifera worker body length"
+ },
+ {
+  "id": "frog",
+  "name": "Common Frog",
+  "category": "everyday",
+  "metres": 0.09,
+  "axis": "length",
+  "description": "Rana temporaria snout to vent",
+  "topics": [
+   "animals",
+   "nature"
+  ],
+  "sourceNote": "typical published figure: Rana temporaria snout to vent"
+ },
+ {
+  "id": "house-mouse",
+  "name": "House Mouse",
+  "category": "everyday",
+  "metres": 0.17,
+  "axis": "length",
+  "description": "Mus musculus, tail included",
+  "topics": [
+   "animals"
+  ],
+  "sourceNote": "typical published figure: Mus musculus, tail included"
+ },
+ {
+  "id": "rabbit",
+  "name": "Rabbit",
+  "category": "everyday",
+  "metres": 0.5,
+  "axis": "height",
+  "description": "Sitting European rabbit, ears up",
+  "topics": [
+   "animals"
+  ],
+  "sourceNote": "typical published figure: Sitting European rabbit, ears up"
+ },
+ {
+  "id": "flamingo",
+  "name": "Flamingo",
+  "category": "everyday",
+  "metres": 1.3,
+  "axis": "height",
+  "description": "Greater flamingo standing height",
+  "topics": [
+   "animals"
+  ],
+  "sourceNote": "typical published figure: Greater flamingo standing height"
+ },
+ {
+  "id": "red-kangaroo",
+  "name": "Red Kangaroo",
+  "category": "everyday",
+  "metres": 1.8,
+  "axis": "height",
+  "description": "Adult male standing upright",
+  "topics": [
+   "animals"
+  ],
+  "sourceNote": "typical published figure: Adult male standing upright"
+ },
+ {
+  "id": "lion",
+  "name": "Lion",
+  "category": "everyday",
+  "metres": 2.8,
+  "axis": "length",
+  "description": "Male lion, tail included",
+  "topics": [
+   "animals"
+  ],
+  "sourceNote": "typical published figure: Male lion, tail included"
+ },
+ {
+  "id": "horse",
+  "name": "Horse",
+  "category": "everyday",
+  "metres": 2.1,
+  "axis": "height",
+  "description": "Riding horse, ground to top of head",
+  "topics": [
+   "animals"
+  ],
+  "sourceNote": "typical published figure: Riding horse, ground to top of head"
+ },
+ {
+  "id": "cow",
+  "name": "Cow",
+  "category": "everyday",
+  "metres": 2.4,
+  "axis": "length",
+  "description": "Domestic cattle body length",
+  "topics": [
+   "animals"
+  ],
+  "sourceNote": "typical published figure: Domestic cattle body length"
+ },
+ {
+  "id": "bottlenose-dolphin",
+  "name": "Bottlenose Dolphin",
+  "category": "everyday",
+  "metres": 3.0,
+  "axis": "length",
+  "description": "Adult total length",
+  "topics": [
+   "animals"
+  ],
+  "sourceNote": "typical published figure: Adult total length"
+ },
+ {
+  "id": "great-white-shark",
+  "name": "Great White Shark",
+  "category": "everyday",
+  "metres": 4.5,
+  "axis": "length",
+  "description": "Adult total length",
+  "topics": [
+   "animals"
+  ],
+  "sourceNote": "typical published figure: Adult total length"
+ },
+ {
+  "id": "saltwater-crocodile",
+  "name": "Saltwater Crocodile",
+  "category": "everyday",
+  "metres": 5.0,
+  "axis": "length",
+  "description": "Large adult male total length",
+  "topics": [
+   "animals"
+  ],
+  "sourceNote": "typical published figure: Large adult male total length"
+ },
+ {
+  "id": "ostrich",
+  "name": "Ostrich",
+  "category": "everyday",
+  "metres": 2.4,
+  "axis": "height",
+  "description": "Adult standing height",
+  "topics": [
+   "animals"
+  ],
+  "sourceNote": "typical published figure: Adult standing height"
+ },
+ {
+  "id": "brown-bear",
+  "name": "Brown Bear",
+  "category": "everyday",
+  "metres": 2.2,
+  "axis": "length",
+  "description": "Adult head and body length",
+  "topics": [
+   "animals"
+  ],
+  "sourceNote": "typical published figure: Adult head and body length"
+ },
+ {
+  "id": "gorilla",
+  "name": "Gorilla",
+  "category": "everyday",
+  "metres": 1.7,
+  "axis": "height",
+  "description": "Adult male, standing on knuckles to head height as drawn",
+  "topics": [
+   "animals"
+  ],
+  "sourceNote": "typical published figure: Adult male, standing on knuckles to head height as drawn"
+ },
+ {
+  "id": "stegosaurus",
+  "name": "Stegosaurus",
+  "category": "everyday",
+  "metres": 9.0,
+  "axis": "length",
+  "description": "Stegosaurus stenops total length",
+  "topics": [
+   "animals"
+  ],
+  "sourceNote": "typical published figure: Stegosaurus stenops total length"
+ },
+ {
+  "id": "triceratops",
+  "name": "Triceratops",
+  "category": "everyday",
+  "metres": 8.5,
+  "axis": "length",
+  "description": "Total length",
+  "topics": [
+   "animals"
+  ],
+  "sourceNote": "typical published figure: Total length"
+ },
+ {
+  "id": "brachiosaurus",
+  "name": "Brachiosaurus",
+  "category": "macro",
+  "metres": 12.0,
+  "axis": "height",
+  "description": "Height to top of head",
+  "topics": [
+   "animals"
+  ],
+  "sourceNote": "typical published figure: Height to top of head"
+ },
+ {
+  "id": "saguaro",
+  "name": "Saguaro Cactus",
+  "category": "macro",
+  "metres": 12.0,
+  "axis": "height",
+  "description": "Mature saguaro",
+  "topics": [
+   "nature"
+  ],
+  "sourceNote": "typical published figure: Mature saguaro"
+ },
+ {
+  "id": "redwood",
+  "name": "Giant Redwood (Hyperion)",
+  "category": "macro",
+  "metres": 115.9,
+  "axis": "height",
+  "description": "Hyperion, the tallest known living tree",
+  "topics": [
+   "nature"
+  ],
+  "sourceNote": "typical published figure: Hyperion, the tallest known living tree"
+ },
+ {
+  "id": "sunflower",
+  "name": "Sunflower",
+  "category": "everyday",
+  "metres": 2.0,
+  "axis": "height",
+  "description": "Tall garden sunflower",
+  "topics": [
+   "nature"
+  ],
+  "sourceNote": "typical published figure: Tall garden sunflower"
+ },
+ {
+  "id": "oak",
+  "name": "Oak Tree",
+  "category": "macro",
+  "metres": 20.0,
+  "axis": "height",
+  "description": "Mature pedunculate oak",
+  "topics": [
+   "nature"
+  ],
+  "sourceNote": "typical published figure: Mature pedunculate oak"
+ },
+ {
+  "id": "coconut-palm",
+  "name": "Coconut Palm",
+  "category": "macro",
+  "metres": 25.0,
+  "axis": "height",
+  "description": "Mature coconut palm",
+  "topics": [
+   "nature"
+  ],
+  "sourceNote": "typical published figure: Mature coconut palm"
+ },
+ {
+  "id": "pineapple",
+  "name": "Pineapple",
+  "category": "everyday",
+  "metres": 0.3,
+  "axis": "height",
+  "description": "Whole fruit with crown",
+  "topics": [
+   "food",
+   "nature"
+  ],
+  "sourceNote": "typical published figure: Whole fruit with crown"
+ },
+ {
+  "id": "wine-bottle",
+  "name": "Wine Bottle",
+  "category": "everyday",
+  "metres": 0.3,
+  "axis": "height",
+  "description": "Standard 750 ml Bordeaux bottle",
+  "topics": [
+   "food",
+   "everyday"
+  ],
+  "sourceNote": "typical published figure: Standard 750 ml Bordeaux bottle"
+ },
+ {
+  "id": "soda-can",
+  "name": "Soda Can",
+  "category": "everyday",
+  "metres": 0.122,
+  "axis": "height",
+  "description": "330 to 355 ml can",
+  "topics": [
+   "food",
+   "everyday"
+  ],
+  "sourceNote": "typical published figure: 330 to 355 ml can"
+ },
+ {
+  "id": "chicken-egg",
+  "name": "Chicken Egg",
+  "category": "everyday",
+  "metres": 0.057,
+  "axis": "height",
+  "description": "Large hen egg",
+  "topics": [
+   "food",
+   "nature"
+  ],
+  "sourceNote": "typical published figure: Large hen egg"
+ },
+ {
+  "id": "pizza",
+  "name": "Pizza",
+  "category": "everyday",
+  "metres": 0.35,
+  "axis": "diameter",
+  "description": "Large pizza",
+  "topics": [
+   "food"
+  ],
+  "sourceNote": "typical published figure: Large pizza"
+ },
+ {
+  "id": "donut",
+  "name": "Doughnut",
+  "category": "everyday",
+  "metres": 0.095,
+  "axis": "diameter",
+  "description": "Standard ring doughnut",
+  "topics": [
+   "food"
+  ],
+  "sourceNote": "typical published figure: Standard ring doughnut"
+ },
+ {
+  "id": "watermelon",
+  "name": "Watermelon",
+  "category": "everyday",
+  "metres": 0.3,
+  "axis": "length",
+  "description": "Oblong watermelon",
+  "topics": [
+   "food",
+   "nature"
+  ],
+  "sourceNote": "typical published figure: Oblong watermelon"
+ },
+ {
+  "id": "golf-ball",
+  "name": "Golf Ball",
+  "category": "everyday",
+  "metres": 0.0427,
+  "axis": "diameter",
+  "description": "R&A minimum diameter 42.67 mm",
+  "topics": [
+   "sports"
+  ],
+  "sourceNote": "typical published figure: R&A minimum diameter 42.67 mm"
+ },
+ {
+  "id": "soccer-ball",
+  "name": "Football",
+  "category": "everyday",
+  "metres": 0.22,
+  "axis": "diameter",
+  "description": "IFAB size 5",
+  "topics": [
+   "sports"
+  ],
+  "sourceNote": "typical published figure: IFAB size 5"
+ },
+ {
+  "id": "basketball",
+  "name": "Basketball",
+  "category": "everyday",
+  "metres": 0.24,
+  "axis": "diameter",
+  "description": "FIBA size 7",
+  "topics": [
+   "sports"
+  ],
+  "sourceNote": "typical published figure: FIBA size 7"
+ },
+ {
+  "id": "tennis-racket",
+  "name": "Tennis Racket",
+  "category": "everyday",
+  "metres": 0.685,
+  "axis": "length",
+  "description": "Standard 27 inch racket",
+  "topics": [
+   "sports"
+  ],
+  "sourceNote": "typical published figure: Standard 27 inch racket"
+ },
+ {
+  "id": "baseball-bat",
+  "name": "Baseball Bat",
+  "category": "everyday",
+  "metres": 1.07,
+  "axis": "length",
+  "description": "MLB maximum 42 inches",
+  "topics": [
+   "sports"
+  ],
+  "sourceNote": "typical published figure: MLB maximum 42 inches"
+ },
+ {
+  "id": "skateboard",
+  "name": "Skateboard",
+  "category": "everyday",
+  "metres": 0.81,
+  "axis": "length",
+  "description": "Standard street deck",
+  "topics": [
+   "sports",
+   "vehicles"
+  ],
+  "sourceNote": "typical published figure: Standard street deck"
+ },
+ {
+  "id": "surfboard",
+  "name": "Surfboard",
+  "category": "everyday",
+  "metres": 2.1,
+  "axis": "length",
+  "description": "7 foot funboard",
+  "topics": [
+   "sports"
+  ],
+  "sourceNote": "typical published figure: 7 foot funboard"
+ },
+ {
+  "id": "basketball-hoop",
+  "name": "Basketball Hoop",
+  "category": "everyday",
+  "metres": 3.05,
+  "axis": "height",
+  "description": "Regulation rim height; drawn to the top of the backboard",
+  "topics": [
+   "sports"
+  ],
+  "sourceNote": "typical published figure: Regulation rim height; drawn to the top of the backboard"
+ },
+ {
+  "id": "aa-battery",
+  "name": "AA Battery",
+  "category": "everyday",
+  "metres": 0.0505,
+  "axis": "height",
+  "description": "IEC 60086 AA, 50.5 mm",
+  "topics": [
+   "technology"
+  ],
+  "sourceNote": "typical published figure: IEC 60086 AA, 50.5 mm"
+ },
+ {
+  "id": "light-bulb",
+  "name": "Light Bulb",
+  "category": "everyday",
+  "metres": 0.11,
+  "axis": "height",
+  "description": "A60 bulb",
+  "topics": [
+   "technology",
+   "everyday"
+  ],
+  "sourceNote": "typical published figure: A60 bulb"
+ },
+ {
+  "id": "game-controller",
+  "name": "Game Controller",
+  "category": "everyday",
+  "metres": 0.16,
+  "axis": "width",
+  "description": "Typical gamepad width",
+  "topics": [
+   "technology"
+  ],
+  "sourceNote": "typical published figure: Typical gamepad width"
+ },
+ {
+  "id": "desk-lamp",
+  "name": "Desk Lamp",
+  "category": "everyday",
+  "metres": 0.45,
+  "axis": "height",
+  "description": "Typical desk lamp",
+  "topics": [
+   "technology",
+   "everyday"
+  ],
+  "sourceNote": "typical published figure: Typical desk lamp"
+ },
+ {
+  "id": "refrigerator",
+  "name": "Refrigerator",
+  "category": "everyday",
+  "metres": 1.8,
+  "axis": "height",
+  "description": "Tall fridge freezer",
+  "topics": [
+   "technology",
+   "everyday"
+  ],
+  "sourceNote": "typical published figure: Tall fridge freezer"
+ },
+ {
+  "id": "hubble",
+  "name": "Hubble Space Telescope",
+  "category": "macro",
+  "metres": 13.2,
+  "axis": "length",
+  "description": "NASA: 13.2 m long",
+  "topics": [
+   "technology"
+  ],
+  "sourceNote": "typical published figure: NASA: 13.2 m long"
+ },
+ {
+  "id": "iss",
+  "name": "International Space Station",
+  "category": "macro",
+  "metres": 109.0,
+  "axis": "width",
+  "description": "NASA: 109 m across",
+  "topics": [
+   "technology",
+   "vehicles"
+  ],
+  "sourceNote": "typical published figure: NASA: 109 m across"
+ },
+ {
+  "id": "formula-1-car",
+  "name": "Formula 1 Car",
+  "category": "everyday",
+  "metres": 5.6,
+  "axis": "length",
+  "description": "FIA car length about 5.6 m",
+  "topics": [
+   "vehicles",
+   "sports"
+  ],
+  "sourceNote": "typical published figure: FIA car length about 5.6 m"
+ },
+ {
+  "id": "double-decker",
+  "name": "London Double-Decker",
+  "category": "everyday",
+  "metres": 4.4,
+  "axis": "height",
+  "description": "New Routemaster height 4.4 m",
+  "topics": [
+   "vehicles"
+  ],
+  "sourceNote": "typical published figure: New Routemaster height 4.4 m"
+ },
+ {
+  "id": "airbus-a380",
+  "name": "Airbus A380",
+  "category": "macro",
+  "metres": 72.7,
+  "axis": "length",
+  "description": "Airbus: 72.72 m",
+  "topics": [
+   "vehicles"
+  ],
+  "sourceNote": "typical published figure: Airbus: 72.72 m"
+ },
+ {
+  "id": "concorde",
+  "name": "Concorde",
+  "category": "macro",
+  "metres": 61.7,
+  "axis": "length",
+  "description": "61.66 m",
+  "topics": [
+   "vehicles"
+  ],
+  "sourceNote": "typical published figure: 61.66 m"
+ },
+ {
+  "id": "hot-air-balloon",
+  "name": "Hot Air Balloon",
+  "category": "macro",
+  "metres": 20.0,
+  "axis": "height",
+  "description": "Typical sport balloon",
+  "topics": [
+   "vehicles"
+  ],
+  "sourceNote": "typical published figure: Typical sport balloon"
+ },
+ {
+  "id": "helicopter",
+  "name": "Helicopter",
+  "category": "macro",
+  "metres": 12.0,
+  "axis": "length",
+  "description": "Light helicopter including rotor",
+  "topics": [
+   "vehicles"
+  ],
+  "sourceNote": "typical published figure: Light helicopter including rotor"
+ },
+ {
+  "id": "big-ben",
+  "name": "Big Ben",
+  "category": "macro",
+  "metres": 96.0,
+  "axis": "height",
+  "description": "Elizabeth Tower, 96 m",
+  "topics": [
+   "architecture"
+  ],
+  "sourceNote": "typical published figure: Elizabeth Tower, 96 m"
+ },
+ {
+  "id": "pisa-tower",
+  "name": "Leaning Tower of Pisa",
+  "category": "macro",
+  "metres": 57.0,
+  "axis": "height",
+  "description": "About 57 m at the high side",
+  "topics": [
+   "architecture"
+  ],
+  "sourceNote": "typical published figure: About 57 m at the high side"
+ },
+ {
+  "id": "taj-mahal",
+  "name": "Taj Mahal",
+  "category": "macro",
+  "metres": 73.0,
+  "axis": "height",
+  "description": "73 m including finial",
+  "topics": [
+   "architecture"
+  ],
+  "sourceNote": "typical published figure: 73 m including finial"
+ },
+ {
+  "id": "windmill",
+  "name": "Windmill",
+  "category": "macro",
+  "metres": 25.0,
+  "axis": "height",
+  "description": "Traditional smock mill including sails",
+  "topics": [
+   "architecture"
+  ],
+  "sourceNote": "typical published figure: Traditional smock mill including sails"
+ }
+]

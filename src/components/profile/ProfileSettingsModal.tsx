@@ -34,7 +34,7 @@ async function uploadAvatar(file: File, userId: string | number): Promise<string
 
     const { error: uploadError } = await supabase.storage
       .from('avatars')
-      .upload(filePath, file, { upsert: true });
+      .upload(filePath, file, { upsert: false });
 
     if (uploadError) throw uploadError;
 
@@ -147,7 +147,7 @@ const ProfileSettingsModalContent: React.FC<{ onClose: () => void }> = ({ onClos
   useEffect(() => {
     if (!token && !user) return;
     if (token) {
-      getMyScores(token)
+      getMyScores()
         .then((d) => {
           setRecentGames(d.recentGames);
           setStats(d.stats);
