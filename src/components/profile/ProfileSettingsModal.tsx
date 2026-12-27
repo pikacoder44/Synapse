@@ -34,7 +34,7 @@ async function uploadAvatar(file: File, userId: string | number): Promise<string
 
     const { error: uploadError } = await supabase.storage
       .from('avatars')
-      .upload(filePath, file, { upsert: true });
+      .upload(filePath, file, { upsert: false });
 
     if (uploadError) throw uploadError;
 

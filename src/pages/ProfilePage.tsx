@@ -14,6 +14,7 @@ import {
 } from "@/lib/notColorBlindApi";
 import { hsbToCss } from "@/games/not-color-blind/color";
 import { useAuth } from "@/context/AuthContext";
+import { swapAvatar } from "@/lib/avatarSwap";
 import { createClient } from "@supabase/supabase-js";
 
 // ── Supabase helpers (kept identical to ProfileSettingsModal) ──────────────
@@ -29,7 +30,7 @@ async function uploadAvatar(file: File, userId: string | number): Promise<string
 
     const { error: uploadError } = await supabase.storage
       .from("avatars")
-      .upload(filePath, file, { upsert: true });
+      .upload(filePath, file, { upsert: false });
 
     if (uploadError) throw uploadError;
 
@@ -215,38 +216,26 @@ function ProfilePageContent({ user, token, onBack, updateProfile, isSubmitting }
     setStatusMessage(null);
     setIsUploading(true);
 
-    let finalAvatarUrl = avatarUrl;
-
-    if (selectedFile) {
-      const uploadedPublicUrl = await uploadAvatar(selectedFile, user.id);
-      if (uploadedPublicUrl) {
-        finalAvatarUrl = uploadedPublicUrl;
-      } else {
-        setIsUploading(false);
-        setStatusMessage({ type: "error", text: "Failed to upload image to storage bucket." });
-        return;
-      }
-    }
-
-    const previousAvatar = user.avatarUrl || user.profilePicture;
-    if (previousAvatar && previousAvatar !== finalAvatarUrl) {
-      if (previousAvatar.includes("/storage/v1/object/public/avatars/")) {
-        await deleteAvatarFromStorage(previousAvatar);
-      }
-    }
-
-    const ok = await updateProfile({
-      name: displayName.trim() || null,
-      avatarUrl: finalAvatarUrl || null,
-      profilePicture: finalAvatarUrl || null,
+    const { status, url } = await swapAvatar({
+      file: selectedFile,
+      url: avatarUrl,
+      previous: user.avatarUrl || user.profilePicture,
+      upload: (file) => uploadAvatar(file, user.id),
+      save: (next) =>
+        updateProfile({ name: displayName.trim() || null, avatarUrl: next || null, profilePicture: next || null }),
+      remove: deleteAvatarFromStorage,
     });
 
     setIsUploading(false);
-    if (ok) {
-      setSelectedFile(null);
-      setAvatarUrl(finalAvatarUrl);
-      setPreviewUrl(finalAvatarUrl);
+    if (status === "upload-failed") {
+      setStatusMessage({ type: "error", text: "Failed to upload image to storage bucket." });
+      return;
     }
+    // Also after a failed save: the file is already uploaded, so a retry must not upload it again
+    setSelectedFile(null);
+    setAvatarUrl(url);
+    setPreviewUrl(url);
+    const ok = status === "saved";
     setStatusMessage(
       ok
         ? { type: "success", text: "Profile updated successfully!" }
