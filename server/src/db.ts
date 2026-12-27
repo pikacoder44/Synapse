@@ -1,8 +1,9 @@
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import dotenv from 'dotenv';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { describeDbError } from './logSafe.js';
 
 dotenv.config();
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -16,7 +17,7 @@ export interface DbPool {
 let pool: DbPool;
 let closePool: () => Promise<void> = async () => {};
 /** One dedicated connection, for work that must be a single transaction. Unset for the memory store. */
-let connectClient: (() => Promise<DbPool & { release: (destroy?: boolean) => void }>) | null = null;
+let connectClient: (() => Promise<PoolClient>) | null = null;
 export const closeDb = () => closePool();
 
 const databaseUrl = process.env.DATABASE_URL || '';
@@ -708,7 +709,7 @@ if (isPlaceholderUrl) {
   });
 
   pgPool.on('error', (err) => {
-    console.error('Unexpected PostgreSQL pool error:', err.message);
+    console.error('Unexpected PostgreSQL pool error:', describeDbError(err));
   });
 
   pool = pgPool;
@@ -776,11 +777,13 @@ async function optionally(db: DbPool, step: () => Promise<void>) {
     // Lock timeout, statement timeout, deadlock: the step can work later, so init has not succeeded
     if (['55P03', '57014', '40P01'].includes((err as { code?: string }).code ?? '')) throw err;
     await db.query('ROLLBACK TO SAVEPOINT optional_step');
-    console.warn('Optional schema step skipped:', (err as Error).message);
+    console.warn('Optional schema step skipped:', describeDbError(err));
   }
 }
 
-async function bootstrap(db: DbPool): Promise<void> {
+/** `step` names the part that is running, for the failure log. */
+async function bootstrap(db: DbPool, step: (name: string) => void = () => {}): Promise<void> {
+  step('read schema');
   const schema = await readSchema(db);
   const run = async (sql: string) => {
     const table = /^\s*CREATE TABLE IF NOT EXISTS (\w+)/.exec(sql)?.[1];
@@ -793,6 +796,7 @@ async function bootstrap(db: DbPool): Promise<void> {
     if (!applied) await db.query(sql);
   };
 
+  step('users');
   // 1. Users table
   await run(`
     CREATE TABLE IF NOT EXISTS users (
@@ -859,6 +863,7 @@ async function bootstrap(db: DbPool): Promise<void> {
       WHERE github_id IS NOT NULL;
   `);
 
+  step('game results');
   // 2. Game results / scores table for ScaleGuess
   await run(`
     CREATE TABLE IF NOT EXISTS game_results (
@@ -889,6 +894,7 @@ async function bootstrap(db: DbPool): Promise<void> {
     CREATE INDEX IF NOT EXISTS game_results_total_score_idx ON game_results (total_score DESC);
   `);
 
+  step('puzzle catalog');
   // 3. Puzzle items catalog
   await run(`
     CREATE TABLE IF NOT EXISTS puzzle_items (
@@ -934,6 +940,7 @@ async function bootstrap(db: DbPool): Promise<void> {
     CREATE INDEX IF NOT EXISTS puzzles_puzzle_type_idx ON puzzles (puzzle_type);
   `);
 
+  step('colour scores');
   // 5. Not Color Blind game scores (5-round matches, score up to 500)
   await run(`
     CREATE TABLE IF NOT EXISTS not_color_blind_scores (
@@ -966,6 +973,7 @@ async function bootstrap(db: DbPool): Promise<void> {
       ON not_color_blind_scores (user_id);
   `);
 
+  step('reaction scores');
   // 6. Human Benchmark reaction scores (5-round reaction speed test)
   await run(`
     CREATE TABLE IF NOT EXISTS human_benchmark_scores (
@@ -988,6 +996,7 @@ async function bootstrap(db: DbPool): Promise<void> {
       ON human_benchmark_scores (user_id);
   `);
 
+  step('submission ids');
   // Additive only. NCB's original user_id is a UUID and cannot hold this app's integer ids.
   await run(`ALTER TABLE not_color_blind_scores ADD COLUMN IF NOT EXISTS app_user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;`);
   await run(`CREATE INDEX IF NOT EXISTS idx_ncb_scores_app_user ON not_color_blind_scores (app_user_id);`);
@@ -1000,6 +1009,7 @@ async function bootstrap(db: DbPool): Promise<void> {
   await run(`CREATE UNIQUE INDEX IF NOT EXISTS ncb_scores_submission_idx ON not_color_blind_scores (app_user_id, submission_id);`);
   await run(`CREATE UNIQUE INDEX IF NOT EXISTS hb_scores_submission_idx ON human_benchmark_scores (user_id, submission_id);`);
 
+  step('sessions and rate limits');
   await run(`
     CREATE TABLE IF NOT EXISTS revoked_sessions (
       token_hash TEXT PRIMARY KEY,
@@ -1016,6 +1026,7 @@ async function bootstrap(db: DbPool): Promise<void> {
     );
   `);
 
+  step('row level security');
   // Supabase exposes public tables to the publishable key. With RLS on and no policy, only the
   // table owner (this server) can read or write them.
   for (const table of [
@@ -1026,6 +1037,7 @@ async function bootstrap(db: DbPool): Promise<void> {
     if (!schema.secured.has(table)) await db.query(`ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;`);
   }
 
+  step('seed puzzles');
   // 6. Seed initial puzzle items and pairings if table is empty
   await optionally(db, async () => {
     const { rows: existingRows } = await db.query('SELECT count(*)::int as count FROM puzzle_items');
@@ -1112,19 +1124,51 @@ const SCHEMA_LOCK = 7_274_001;
  */
 export async function initDb(): Promise<void> {
   if (!connectClient) return bootstrap(pool);
-  const client = await connectClient();
+  const started = Date.now();
+  let current = 'connect';
+  let since = started;
+  const step = (name: string) => {
+    current = name;
+    since = Date.now();
+  };
+  // Fixed step names and a sanitized error only: no SQL, values or connection details
+  const report = (err: unknown) =>
+    console.error(
+      `initDb failed at step "${current}" after ${Date.now() - since} ms (total ${Date.now() - started} ms), ${describeDbError(err)}`,
+    );
+
+  const client = await connectClient().catch((err: unknown) => {
+    report(err);
+    throw err;
+  });
+  // A connection lost between two queries emits 'error', which would end the process if unheard
+  const onError = (err: Error) => console.error('initDb connection error:', describeDbError(err));
+  client.on('error', onError);
+
   let failed = true;
   try {
+    step('begin transaction');
     await client.query('BEGIN');
+    step('set timeouts');
     await client.query(`SET LOCAL lock_timeout = '5s'`);
     await client.query(`SET LOCAL statement_timeout = '10s'`);
+    // If this instance is suspended mid-way, the database ends the session and frees the lock.
+    // Time spent running a statement or waiting for a lock does not count as idle
+    await client.query(`SET LOCAL idle_in_transaction_session_timeout = '15s'`);
+    step('acquire schema lock');
     await client.query('SELECT pg_advisory_xact_lock($1)', [SCHEMA_LOCK]);
-    await bootstrap(client);
+    await bootstrap(client, step);
+    step('commit');
     await client.query('COMMIT');
     failed = false;
+    console.log(`initDb succeeded in ${Date.now() - started} ms`);
+  } catch (err: unknown) {
+    report(err);
+    throw err;
   } finally {
     // After a failure close the connection: it may be stuck in the transaction, holding the lock.
     // Closing it rolls back.
+    if (!failed) client.removeListener('error', onError);
     client.release(failed);
   }
 }

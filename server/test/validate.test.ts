@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import truth from '../src/data/scaleTruth.json';
+import { describeDbError } from '../src/logSafe';
 import { createReadiness } from '../src/ready';
 import { colorScore, parseColorRounds, parseReactionRounds, parseScaleRounds, queryLimit, scaleScore } from '../src/validate';
 import { calculateColorScore } from '../../src/games/not-color-blind/color';
@@ -80,4 +81,62 @@ test('readiness: one run at a time, capped backoff, on a timer and on request', 
   assert.equal(await ensureReady(), true);
   await new Promise((r) => setTimeout(r, 100));
   assert.equal(calls, settled);
+});
+
+test('readiness without background: waiting requests share one run, and only a request retries', async () => {
+  let calls = 0;
+  let settle: (error?: Error) => void = () => {};
+  const ensureReady = createReadiness(() => {
+    calls++;
+    return new Promise<void>((resolve, reject) => { settle = (error) => (error ? reject(error) : resolve()); });
+  }, { baseMs: 20, capMs: 20, background: false });
+
+  let answered = false;
+  const first = ensureReady().finally(() => { answered = true; });
+  const second = ensureReady();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(answered, false);
+  settle(new Error('down'));
+  assert.deepEqual(await Promise.all([first, second]), [false, false]);
+  assert.equal(calls, 1);
+
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(calls, 1);
+
+  const retry = ensureReady();
+  settle();
+  assert.equal(await retry, true);
+  assert.equal(await ensureReady(), true);
+  assert.equal(calls, 2);
+});
+
+test('readiness: a rejection that is not an Error still settles and can be retried', async () => {
+  let calls = 0;
+  const ensureReady = createReadiness(() => (++calls === 1 ? Promise.reject(undefined) : Promise.resolve()), { baseMs: 1, background: false });
+  assert.equal(await ensureReady(), false);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(await ensureReady(), true);
+});
+
+test('database errors are logged as a code and a fixed description, never their own text', () => {
+  const describe = (message: string, code?: string) => describeDbError(Object.assign(new Error(message), { code }));
+  for (const [message, code, expected] of [
+    ['getaddrinfo ENOTFOUND dbsecrethost', 'ENOTFOUND', 'code=ENOTFOUND: database host name not found'],
+    ['connect ECONNREFUSED dbsecrethost:6543', 'ECONNREFUSED', 'code=ECONNREFUSED: connection refused'],
+    ['password authentication failed for user secretuser', '28P01', 'code=28P01: password authentication failed'],
+    ['no pg_hba.conf entry for host dbsecrethost, user secretuser', '28000', 'code=28000: authorization rejected'],
+    ['(ENOTFOUND) tenant/user secretuser not found', 'XX000', 'code=XX000: server or pooler internal error'],
+    ['invalid input syntax for type integer: secretvalue', '22P02', 'code=22P02: invalid data'],
+    ['could not connect to dbsecrethost as secretuser', undefined, 'code=none: unrecognised error'],
+    ['Query read timeout for secretuser', undefined, 'code=none: unrecognised error'],
+    ['secretvalue', 'secretuser', 'code=none: unrecognised error'],
+  ] as const) {
+    assert.equal(describe(message, code), expected);
+  }
+  assert.equal(describe('Query read timeout'), 'code=none: query read timeout');
+  assert.equal(describe('timeout exceeded when trying to connect'), 'code=none: connection timed out');
+  assert.equal(describe('Connection terminated unexpectedly'), 'code=none: connection closed unexpectedly');
+  for (const other of [undefined, null, 'dbsecrethost', 42]) {
+    assert.equal(describeDbError(other), 'code=none: unrecognised error');
+  }
 });

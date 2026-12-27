@@ -64,9 +64,11 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
-// The server listens at once; the schema is prepared (and retried) behind it
-const ensureReady = createReadiness(initDb);
-void ensureReady();
+// A long-running server listens at once and prepares the schema behind it. A Vercel instance can be
+// suspended once no request is in flight, so there the work starts in, and is awaited by, a request
+const serverless = !!process.env.VERCEL;
+const ensureReady = createReadiness(initDb, { background: !serverless });
+if (!serverless) void ensureReady();
 
 // Everything but the health and status pages needs the schema, the session check included
 const WITHOUT_SCHEMA = new Set(['/', '/api', '/health', '/api/health']);
@@ -93,7 +95,8 @@ const within = <T>(work: Promise<T>, fallback: T) =>
 
 const healthCheckHandler = async (_req: Request, res: Response) => {
   const [initialized, dbHealth] = await Promise.all([
-    within(ensureReady(), false),
+    // On Vercel, answering early would leave the bootstrap with no request to keep it running
+    serverless ? ensureReady() : within(ensureReady(), false),
     within(checkDbHealth(), { ok: false, type: 'supabase-postgresql', latencyMs: 2000 }),
   ]);
   const ok = initialized && dbHealth.ok;

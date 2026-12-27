@@ -20,7 +20,7 @@ const SECRET = 'test-secret-test-secret-test-secret';
 const PASSWORD = randomBytes(12).toString('base64url'); // throwaway, new on every run
 const servers: ChildProcess[] = [];
 
-function start(port: number, env: Record<string, string> = {}) {
+function start(port: number, env: Record<string, string> = {}, stderr: 'ignore' | 'pipe' = 'ignore') {
   const providers = pathToFileURL(path.resolve(__dirname, 'mock-providers.mjs')).href;
   const child = spawn(process.execPath, ['--import', 'tsx', '--import', providers, 'src/index.ts'], {
     cwd: path.resolve(__dirname, '..'),
@@ -30,7 +30,7 @@ function start(port: number, env: Record<string, string> = {}) {
       NODE_ENV: 'test', VERCEL: '', TRUST_PROXY: '1',
       GOOGLE_CLIENT_ID: 'test-google', GITHUB_CLIENT_ID: 'test-github', GITHUB_CLIENT_SECRET: 'test-github-secret', CORS_ORIGIN: 'http://app.test', SEED_SECRET: '', ...env,
     },
-    stdio: 'ignore',
+    stdio: ['ignore', 'ignore', stderr],
   });
   servers.push(child);
   return child;
@@ -531,4 +531,168 @@ test('a schema step that times out on a lock is not reported as done', { skip: !
       await stop(child);
     }
   });
+});
+
+/** A proxy to the database that delays each answer and counts what the server does through it. */
+async function slowDatabase(port: number, url: string, delayMs: number) {
+  const net = await import('node:net');
+  const target = new URL(db);
+  const seen = { connections: 0, bootstraps: 0 };
+  const close = await listen(port, (from) => {
+    seen.connections++;
+    const to = net.connect(Number(target.port || 5432), target.hostname);
+    from.on('data', (chunk) => {
+      if (chunk.includes('pg_advisory_xact_lock')) seen.bootstraps++;
+      to.write(chunk);
+    });
+    to.on('data', (chunk) => setTimeout(() => from.write(chunk), delayMs));
+    to.on('error', () => {}).on('close', () => from.destroy());
+    from.on('close', () => to.destroy());
+  });
+  const through = new URL(url);
+  through.port = String(port);
+  return { url: through.href, seen, close };
+}
+
+test('serverless: requests wait for a slow bootstrap, which runs once', { skip: !db }, async () => {
+  await withDatabase('slow', async (url) => {
+    // The schema exists already, as in production
+    const first = start(3959, { DATABASE_URL: url });
+    await until('http://127.0.0.1:3959/api/health', 200);
+    await stop(first);
+    const proxy = await slowDatabase(3963, url, 250);
+    const child = start(3955, { DATABASE_URL: proxy.url, VERCEL: '1' });
+    const base = 'http://127.0.0.1:3955';
+    try {
+      // The status page needs no schema, and must not start work that nothing waits for
+      await until(`${base}/api`, 200);
+      await new Promise((r) => setTimeout(r, 500));
+      assert.equal(proxy.seen.connections, 0);
+
+      const started = Date.now();
+      const [health, ...boards] = await Promise.all([call(`${base}/api/health`), ...BOARDS.map((b) => status(base + b))]);
+      assert.ok(Date.now() - started > 2000, 'the bootstrap must outlast the old 2 s health limit');
+      assert.deepEqual(boards, [200, 200, 200]);
+      assert.equal(health.json.database.initialized, true);
+      assert.equal(proxy.seen.bootstraps, 1);
+
+      assert.equal(await status(`${base}/api/health`), 200);
+      assert.equal(proxy.seen.bootstraps, 1);
+    } finally {
+      await stop(child);
+      await proxy.close();
+    }
+  });
+});
+
+test('serverless: a failed bootstrap is reported, and only a request retries it', async () => {
+  let connections = 0;
+  const close = await listen(3964, (from) => { connections++; from.destroy(); });
+  const child = start(3956, { DATABASE_URL: 'postgresql://u:p@127.0.0.1:3964/x', VERCEL: '1' });
+  const base = 'http://127.0.0.1:3956';
+  try {
+    await until(`${base}/api`, 200);
+    assert.equal(await status(base + BOARDS[0]), 503);
+    // Past the first backoff: a timer would have connected again
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.equal(connections, 1);
+    const health = await call(`${base}/api/health`);
+    assert.equal(health.status, 503);
+    assert.equal(health.json.database.initialized, false);
+    assert.ok(connections > 1);
+  } finally {
+    await stop(child);
+    await close();
+  }
+});
+
+test('serverless: health does not answer while the bootstrap is still pending', async () => {
+  const close = await listen(3965, () => {});
+  const child = start(3957, { DATABASE_URL: 'postgresql://u:p@127.0.0.1:3965/x', VERCEL: '1' });
+  try {
+    await until('http://127.0.0.1:3957/api', 200);
+    const started = Date.now();
+    const health = await call('http://127.0.0.1:3957/api/health');
+    // Settled by the 10 s connection timeout, not by the health limit
+    assert.ok(Date.now() - started > 8000, `took ${Date.now() - started} ms`);
+    assert.equal(health.status, 503);
+    assert.equal(health.json.database.initialized, false);
+  } finally {
+    await stop(child);
+    await close();
+  }
+});
+
+test('a holder that stops responding loses the schema lock to the database', { skip: !db }, async () => {
+  const net = await import('node:net');
+  const target = new URL(db);
+  await withDatabase('frozen', async (url) => {
+    let frozen = false;
+    // The first connection to take the lock hears nothing more, and the database never sees it close
+    const close = await listen(3966, (from) => {
+      const to = net.connect(Number(target.port || 5432), target.hostname);
+      let mine = false;
+      from.on('data', (chunk) => {
+        if (!frozen && chunk.includes('pg_advisory_xact_lock')) frozen = mine = true;
+        to.write(chunk);
+      });
+      to.on('data', (chunk) => { if (!mine) from.write(chunk); });
+      to.on('error', () => {}).on('close', () => from.destroy());
+      from.on('close', () => { if (!mine) to.destroy(); });
+    });
+    const through = new URL(url);
+    through.port = '3966';
+    const child = start(3958, { DATABASE_URL: through.href });
+    try {
+      await until('http://127.0.0.1:3958/api/health', 200, 40);
+      assert.equal(frozen, true);
+    } finally {
+      await stop(child);
+      await close();
+    }
+  });
+});
+
+test('serverless: repeated failures release their connections, stay retryable and log no SQL', { skip: !db }, async () => {
+  await withDatabase('retry', async (url, client) => {
+    // Row level security cannot be enabled on a view, so every bootstrap fails near its end
+    await client.query('CREATE VIEW rate_limits AS SELECT 1 AS x');
+    const child = start(3967, { DATABASE_URL: url, VERCEL: '1', DB_POOL_MAX: '1' }, 'pipe');
+    let log = '';
+    child.stderr!.on('data', (chunk) => { log += chunk; });
+    const base = 'http://127.0.0.1:3967';
+    try {
+      await until(`${base}/api`, 200);
+      // With a pool of one, a connection that is not released would make the next attempt time out
+      for (const wait of [0, 700, 1200, 2200]) {
+        await new Promise((r) => setTimeout(r, wait));
+        assert.equal(await status(base + BOARDS[0]), 503);
+      }
+      assert.equal(log.match(/initDb failed at step "row level security"/g)?.length, 4, log);
+      assert.match(log, /code=42809/);
+      assert.doesNotMatch(log, /ALTER TABLE|SELECT|postgresql:|127\.0\.0\.1|connection timed out/);
+
+      await client.query('DROP VIEW rate_limits');
+      await until(`${base}${BOARDS[0]}`, 200);
+    } finally {
+      await stop(child);
+    }
+  });
+});
+
+test('connection failures are logged without the host or account name', async () => {
+  const child = start(3968, { DATABASE_URL: 'postgresql://secretuser:secretpass@dbsecrethost:5432/secretdb', VERCEL: '1' }, 'pipe');
+  let log = '';
+  child.stderr!.on('data', (chunk) => { log += chunk; });
+  const base = 'http://127.0.0.1:3968';
+  try {
+    await until(`${base}/api`, 200);
+    assert.equal(await status(base + BOARDS[0]), 503);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.match(log, /initDb failed at step "connect" after \d+ ms \(total \d+ ms\), code=/);
+    assert.match(log, /Database initialization failed, retrying in \d+ ms: code=/);
+    assert.doesNotMatch(log, /secret/);
+  } finally {
+    await stop(child);
+  }
 });
