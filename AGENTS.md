@@ -31,14 +31,17 @@ Each game in Synapse is structured to be modular and self-contained:
   - **Framework:** React 19 (`react`, `react-dom`) with TypeScript.
   - **Bundler & Dev Server:** Vite 8 (`@vitejs/plugin-react`).
   - **Styling:** Tailwind CSS v4 (`@tailwindcss/vite`), custom CSS variables (OKLCH color system) in `src/styles.css`.
-  - **Animation & Motion:** Motion (`motion`) for layout and physics-based transitions.
+  - **Animation & Motion:** Motion (`motion`) for layout and physics-based transitions. No second animation library.
+  - **3D:** `three` + `@react-three/fiber` 9, home stage only, lazy chunk.
+  - **Smooth scroll:** `lenis` (`lenis/react`), browsing routes only.
+  - **Fonts:** Anybody (display) and Geist (UI), self-hosted in `public/fonts/` with their OFL files.
   - **Icons:** Lucide React (`lucide-react`).
   - **Auth & Storage Client:** `@supabase/supabase-js` (avatar storage & Supabase sync) and `@react-oauth/google`.
 - **Backend:**
   - **Framework:** Express 5 (`express`) on Node.js.
   - **Language & Runtime:** TypeScript (`tsx` for dev watch mode, `tsc` for production build).
   - **Database:** PostgreSQL (`pg` `Pool`) with automatic in-memory SQL mock fallback when `DATABASE_URL` is unconfigured.
-  - **Auth & Security:** `bcryptjs` (password hashing with 10 salt rounds), `jsonwebtoken` (JWT bearer tokens), `google-auth-library` (Google ID token validation), `cors`.
+  - **Auth & Security:** `bcryptjs` (password hashing with 12 salt rounds), `jsonwebtoken` (JWT in an HttpOnly cookie), `google-auth-library` (Google ID token validation), `cors`.
 - **Tooling:**
   - **Linter:** `oxlint` (configured via `.oxlintrc.json`).
   - **Process Runner:** `concurrently` (runs server and Vite client concurrently).
@@ -51,9 +54,11 @@ Each game in Synapse is structured to be modular and self-contained:
 .
 ├── .agents/skills/            # Curated AI agent skills library (DO NOT delete or modify existing skills)
 ├── .claude/                   # Claude Code integration files and skills symlinks
-├── public/                    # Static assets served as-is by Vite (e.g., SVG silhouettes, banner covers)
-│   ├── assets/banners/        # 16:9 high-resolution game showcase banner artworks
-│   └── silhouettes/           # Calibrated zero-padded SVG silhouette assets
+├── public/                    # Static assets served as-is by Vite (silhouettes, fonts, banners)
+│   ├── assets/banners/        # Older game banner artworks
+│   ├── fonts/                 # anybody.woff2, geist.woff2 and licences
+│   └── silhouettes/           # Zero-padded single-path SVGs + ATTRIBUTION.md
+├── scripts/silhouettes/       # Silhouette pipeline: items.json, sources.json, fetch, build/verify
 ├── server/                    # Express backend application
 │   ├── src/
 │   │   ├── index.ts           # Express server entry point, CORS, routing, and /api/health
@@ -65,14 +70,16 @@ Each game in Synapse is structured to be modular and self-contained:
 │   │       ├── notColorBlind.ts # Not Color Blind scores and leaderboard router
 │   │       ├── humanBenchmark.ts # Human Benchmark reaction scores and leaderboard router
 │   │       └── puzzles.ts     # Puzzles & catalog endpoints (session, daily, items)
-│   ├── scripts/               # Puzzle data pipeline & silhouette normalizers
+│   ├── scripts/               # Server puzzle data pipeline (silhouettes come from scripts/silhouettes/)
 │   ├── package.json           # Server dependencies and scripts (CommonJS)
 │   └── tsconfig.json          # Server TypeScript configuration
 ├── src/                       # React client application (ESM, path alias: "@/")
 │   ├── App.tsx                # Platform application shell, navigation state, and topbar
 │   ├── main.tsx               # React DOM root render, Google OAuth provider
 │   ├── styles.css             # Tailwind v4 stylesheet and OKLCH color tokens
-│   ├── components/            # UI components organized by domain (auth, home, leaderboard, profile, ui)
+│   ├── components/            # auth, common, game, result, home, layout, leaderboard, profile, providers
+│   ├── motion/                # Motion tokens, useSequence, Counter, RouteWipe (no game imports)
+│   ├── scene/                 # 3D stage (lazy only) and its DOM fallback (no game imports)
 │   ├── context/               # Global state providers (AuthContext.tsx)
 │   ├── data/                  # Game catalog definitions, puzzle sets, and mock metrics
 │   ├── games/                 # Multi-game modular engine workspace:
@@ -96,7 +103,7 @@ Each game in Synapse is structured to be modular and self-contained:
      - Game Page: `/games/<game-id>`
      - Dedicated Leaderboard Page: `/games/<game-id>/leaderboard`
 2. **Shared Services:** Place cross-cutting logic in `src/lib/`, `src/components/ui/`, or `server/src/`. Never import game-specific internals into platform-wide hubs.
-3. **SVG Assets:** Store raw and normalized SVG silhouettes in `public/silhouettes/` with corresponding entries in `puzzle_items`.
+3. **SVG Assets:** Silhouettes are generated into `public/silhouettes/` by `scripts/silhouettes/` and catalogued in `src/data/catalog.json`.
 4. **Backend Endpoints:** Add modular sub-routers under `server/src/routes/` and mount them in `server/src/routes/scores/` or `server/src/index.ts`.
 
 ---
@@ -112,6 +119,10 @@ The persistence layer operates in **dual-mode**:
 - **`users`:** Identity records containing `username`, `name`, `email`, `password` (bcrypt hash, nullable for OAuth), `google_id`, `github_id`, `avatar_url` (TEXT for arbitrary URLs or base64 data), `email_verified`, `is_history_public`, and timestamps. Case-insensitive unique indexes on `LOWER(username)` and `LOWER(email)`.
 - **`game_results`:** ScaleGuess historical game records storing `user_id` (foreign key to `users(id)`), `mode` (`daily` vs `practice`), `date` (`YYYY-MM-DD`), `total_score` (0–500), `average_error` (percentage error), `elapsed_ms` (time taken in milliseconds), `rounds` (JSONB round breakdowns), and `completed_at`.
 - **`not_color_blind_scores`:** Not Color Blind records (`score` 0-500, `target_hsb`, `predicted_hsb`, `time_taken_seconds`).
+- **`app_user_id` and `submission_id`:** Not Color Blind rows belong to `app_user_id` (the old `user_id UUID` column is unused but kept). All three score tables have `submission_id`, unique per player, so a resent match is stored once.
+- **`revoked_sessions`, `rate_limits`:** signed-out token hashes and fixed-window request counts, shared by every server instance.
+- **Initialization** (`initDb`, `server/src/ready.ts`): retried with capped backoff until it succeeds; other routes answer 503 meanwhile. One transaction behind an advisory lock. New DDL must be additive and go through `run()` (skips `CREATE TABLE`, `ADD COLUMN`, `CREATE INDEX` already applied) or be guarded by a catalog check. Never serve in-memory data when `DATABASE_URL` is set.
+- **Row level security** is enabled on every table with no policy: the Supabase publishable key reaches none of them; the server connects as the table owner.
 - **`human_benchmark_scores`:** Human Benchmark records (`average_reaction_ms`, `rounds` JSONB array of ms values, `player_name`, `user_id`).
 - **`puzzle_items`:** Object catalog storing `id`, `name`, `category` (`macro`, `micro`, `everyday`, `cosmic`), `actual_measurement_meters` (ground-truth metric size), `axis` (`height`, `width`, `length`, `diameter`), `svg_url`, `view_box` (JSONB `{ x, y, width, height }`), `source`, and timestamps.
 - **`puzzles`:** Puzzle pairings containing `id`, `reference_item_id` (FK to `puzzle_items`), `target_item_id` (FK to `puzzle_items`), `category`, `puzzle_type` (`standard`, `daily`), and `active_date`.
@@ -135,35 +146,136 @@ The leaderboard system ranks player performances across game modes with strict d
 
 | Endpoint | Method | Description | Auth Required |
 | :--- | :--- | :--- | :--- |
-| `/api/health` | GET | Database connectivity, latency, and system health | No |
+| `/api/health` | GET | `connected`, `initialized` and latency; 503 unless both are true. No error text | No |
 | `/api/auth/register` | POST | Register with username, password, and optional email | No |
-| `/api/auth/login` | POST | Login with username/email and password, returns JWT | No |
-| `/api/auth/google` | POST | Exchange Google ID token for authenticated session | No |
-| `/api/auth/github` | POST | Authenticate with GitHub OAuth code | No |
-| `/api/auth/me` | GET / PUT | Fetch or update current user profile & avatar | Optional / Required |
-| `/api/scores` | POST | Submit ScaleGuess session results (`totalScore`, `averageError`, `elapsedMs`, `rounds`) | Optional |
+| `/api/auth/login` | POST | Login with username/email and password; sets the session cookie | No |
+| `/api/auth/google` | POST | Google ID token, or access token issued to this client | No |
+| `/api/auth/github` | POST | Exchange a GitHub OAuth code | No |
+| `/api/auth/logout` | POST | Revoke the session and clear the cookie | No |
+| `/api/auth/session` | POST | Trade a Bearer token stored by an older client for the cookie | Bearer |
+| `/api/auth/me` | GET | Fetch the signed-in user | Required |
+| `/api/auth/profile` | PUT | Update profile and avatar | Required |
+| `/api/scores` | POST | ScaleGuess match: five `rounds` of different objects (`targetId`, `guess`, `elapsedMs`); sizes and scores come from the server | Required |
 | `/api/scores/me` | GET | Fetch authenticated player's personal score history | Required |
-| `/api/scores/leaderboard` | GET | Retrieve ScaleGuess global rankings filtered by `mode` or `date` | No |
+| `/api/scores/leaderboard` | GET | Retrieve ScaleGuess global top 10, best result per player (no query filters) | No |
 | `/api/scores/user/:id` | GET | Fetch public player profile and recent match history | No |
-| `/api/scores/not-color-blind` | POST | Submit Not Color Blind score record | Optional |
+| `/api/scores/not-color-blind` | POST | Five `rounds` of `targetHsb`, `predictedHsb`, `timeTakenSeconds`; the server computes the score | Required |
 | `/api/scores/not-color-blind/leaderboard` | GET | Fetch Not Color Blind top 50 rankings | No |
 | `/api/scores/not-color-blind/user/:userId` | GET | Fetch Not Color Blind player score history | No |
-| `/api/scores/human-benchmark` | POST | Submit Human Benchmark 5-round reaction speed result (`averageReactionMs`, `rounds`) | Optional |
+| `/api/scores/human-benchmark` | POST | Five `rounds` of at least 100 ms (stored up to one hour); the server computes the average | Required |
 | `/api/scores/human-benchmark/leaderboard` | GET | Fetch Human Benchmark top 50 fastest reflex rankings | No |
 | `/api/scores/human-benchmark/user/:userId` | GET | Fetch Human Benchmark player reflex history | No |
 | `/api/puzzles/session` | GET | Retrieve a set of 5 randomized calibrated puzzle pairs | No |
 | `/api/puzzles/daily` | GET | Retrieve today's deterministic daily challenge set | No |
 | `/api/puzzles/items` | GET | List catalogued reference and target items | No |
+| `/api/puzzles/seed` | POST | Upsert puzzles from the JSON files | `SEED_SECRET` header, else 404 |
 
-### 3.4 UI Design Standards
+"Required" means `requireAuth`: a request without a valid session (cookie, or Bearer for scripts) gets 401. Guests can play all three games; their results are not saved on the server.
 
-Synapse enforces a signature aesthetic:
-- **Dark Glassmorphism:** Semi-transparent card layers (`bg-card/40`, `backdrop-blur-md`, `border-border/40`), subtle glowing drop-shadows, and refined radial background gradients.
-- **Minimal Layout & Low Cognitive Load:** Clean typography, uncrowded canvases, high visual hierarchy, and distraction-free HUDs. Essential game controls remain intuitive and accessible.
-- **High Contrast & Calibrated Palettes:** Modern OKLCH color tokens ensuring crisp contrast and legibility across dark surfaces:
-  - Backgrounds: Dark neutral canvas (`oklch(0.12 0.01 240)`).
-  - Accent Colors: Radiant amber (`oklch(0.82 0.15 75)`) for spatial estimation, cyber violet (`oklch(0.72 0.18 270)`) for working memory, and mint emerald (`oklch(0.75 0.19 165)`) for perception.
-  - Text & Accents: Crisp foreground typography (`oklch(0.98 0 0)`) with muted secondary labels (`oklch(0.65 0.02 240)`).
+### 3.4 Visual Design: "Solid Play", palette "Premium Obsidian"
+
+Beauty, interactivity and motion take priority over minimalism. A screen that is merely tidy is not finished. Game copy stays short.
+
+#### Identity
+Every object has thickness. Silhouettes are solid cut-outs, buttons are keys with an edge that compresses, panels are slabs with a hard offset side.
+1. **Extrusion:** depth is a solid, hard-edged offset in a darker shade. Never glow, blur or soft shadow.
+2. **Elastic type:** the display face changes width (`font-stretch`) on entrance.
+3. **Cut corner:** large panels and primary keys have one notched top-right corner (`.notch`). No pill shapes.
+4. **One colour per game**, set with `data-game`: tangerine (ScaleGuess), lime (Human Benchmark), neutral white (Not Color Blind).
+
+**Banned:** backdrop blur, coloured glows, radial or decorative gradients, blobs, emoji, pulsing decoration, shimmer, nested cards. Hue ramps on colour sliders are data and stay.
+
+#### Type
+Anybody (variable weight and width, OFL) for display; Geist (variable, OFL) for UI and body, with tabular figures. Use the classes, not ad-hoc sizes.
+
+| Class | Use |
+| :--- | :--- |
+| `.type-mega` | Home wordmark only (uppercase) |
+| `.type-hero` | Home headline, world titles, result verdict, profile name |
+| `.type-title` | Page h1, dialog title |
+| `.type-heading` | Section headings, game bar |
+| `.type-body` / `.type-ui` / `.type-caption` | Text, controls and tables, labels |
+| `.score-xl` / `.score-lg` / `.value` | One per result screen, secondary numbers, inline measurements |
+
+Animated digits go through `<Counter>` (fixed-width cells, final value for screen readers). Minimum text 13px (12px in the footer), inputs 16px, sentence case except `.type-mega`.
+
+#### Colour
+Tokens live in `src/styles.css`. The theme is neutral charcoal: no purple or aubergine anywhere, no tinted shadows. Depth comes from layered surfaces, fine borders and solid near-black extrusion.
+
+| Token | Value | Use |
+| :--- | :--- | :--- |
+| `--well` | `#08090b` | Sunken tracks, solid shadows |
+| `--background` | `#101114` | Page |
+| `--section` | `#15171b` | Header, footer, alternate bands, game board |
+| `--card` | `#1c1f25` | Elevated surfaces, home collection band |
+| `--secondary` / `--accent` | `#252932` / `#2e333d` | Interactive surfaces, hover |
+| `--border` | `#30343d` | Decorative borders |
+| `--input` | `#747884` | Control borders (3:1) |
+| `--foreground` / `--soft` / `--muted-foreground` | `#f5f3ee` / `#a5a7af` / `#989ba5` | Text. Muted is lighter than `#777b85`, which fails 4.5:1 |
+
+Accents (OKLCH): `--tangerine`, `--lime`, `--cyan`, `--coral`, `--blue`. Also `--primary`, `--edge`, `--backdrop`, `--board-grid`. Use tokens, never hex in components (the exception is `src/scene/StageCanvas.tsx`, whose WebGL materials cannot read CSS variables; `index.html`, `favicon.svg` and the credits template repeat `--background`), and never dim text with opacity. Hue ramps on colour controls are data.
+- `[data-game="not-color-blind"]` is a **neutral room**: zero chroma everywhere, header, footer and dialogs included (`:root:has(main[data-game="not-color-blind"])`), because colour judgement needs it. Guess is dashed, truth is solid, so they differ without hue.
+- Silhouettes shown outside the board are CSS masks (`Shape`) so they take a token colour on any surface.
+
+#### Layout and components
+4px grid; 4px radius on controls and slabs, 8px on dialogs and game surfaces; circles only for avatars, knobs and handles. Building blocks: `.btn` + `.btn-primary|secondary|ghost` (+ `.btn-lg`, `.btn-icon`), `.slab`, `.notch`, `.floor` (the perspective measuring floor: home stage, result stages, empty states), `.skeleton`, `.field`, `.tabs`/`.tab`, `Tabs`, `Dialog`, `Shape`, `ArcadeButton`, `MatchStage`. `components/ui/*` is unused; do not grow it.
+
+#### 3D
+- Home stage only. Result screens stay DOM or canvas 2D so they are instant and work everywhere.
+- `src/scene/StageCanvas.tsx` is imported only through `React.lazy`; `three` must never appear in the entry chunk.
+- `StageFallback` (DOM) renders first and stays when WebGL is missing or lost, on `saveData`, low `deviceMemory`, or reduced motion (the canvas chunk is then never loaded).
+- At most 60 draw calls and 60k triangles, DPR `[1, 1.5]`, demand frame loop, pause off screen, dispose on unmount. No textures, shadow maps or postprocessing.
+
+#### Motion
+- Tokens in `src/motion/tokens.ts` (mirrored as `--dur-*`): press 90ms, fast 160, base 240, slow 420, count 800/1200, stagger 60; `spring`, `springPop`.
+- Animate transform, opacity, clip-path (height only for expanders). `motion` or CSS only.
+- **Result sequences** use `useSequence`: buttons are enabled and focusable at t=0; any click or key outside a control skips to the end; layout is reserved from the start; a sequence plays once per result; screen readers get final values at once; reduced motion shows the final state.
+- **Never put transform, filter or will-change on the page wrapper** (it breaks fixed children) or on the ScaleGuess board during play.
+- **Stimuli never animate:** the reaction "go" fill is instant, the memorise swatch has nothing over it but the countdown, the waiting screen has no timing cue.
+- Celebration (canvas 2D shards) only when earned: total >= 450, top reaction rating, or personal best.
+
+#### Home page
+Stage, then one band per game, then the collection on a lifted charcoal band, then the closing keys. Bands meet on hard edges with a 12px ledge, never a fade. Scroll reveals move only (transform), so content is visible even if no observer fires.
+
+#### Gameplay rules
+- **Every round shows its result, the last one included**; the match summary follows from its button ("See final score" / "See results"). Scores are still submitted at the last lock or click.
+- A held Enter or Space never skips a result.
+- **No colour values (hex, H S B) before Lock in** in Not Color Blind or on its home toy: not in text, labels or attributes. Slider `aria-valuetext` (the player's own input) is the exception. Values appear on results.
+- **Loupe (ScaleGuess):** an object whose longer on-screen side is under 40px (hides again at 48px, `needsLoupe`) is redrawn in `ScaleLoupe`, all objects by one factor (quarter steps, at least x1.25) on one baseline. The board is never rescaled or clamped. While playing it uses only the player's own screen boxes.
+
+#### Hover, focus, press
+Every interactive element has all three. Keys lift on hover and compress on press. Focus-visible is a 2px `--ring` outline with 2px offset. Hover effects sit behind `@media (hover: hover)`. Tap targets at least 44px. Do not animate body text.
+
+#### Smooth scroll (Lenis)
+`<SmoothScroll enabled>` in `components/providers/SmoothScrollProvider.tsx`: home, leaderboard and profile routes only. Off for coarse pointers, reduced motion, game and auth routes. Every nested scroller and dialog carries `data-lenis-prevent`. No `scroll-behavior: smooth`.
+
+#### Performance budgets
+Initial JS at most 220 KB gzip (games, leaderboards, profile and auth are `React.lazy`), 3D chunk at most 260 KB gzip and outside the entry graph, fonts at most 90 KB, each silhouette at most 12 KB, CLS under 0.05.
+
+#### Reduced motion (required)
+- `src/motion/reducedMotion.ts` is the only reader of the setting: `useReducedMotion()` in components, `prefersReducedMotion()` in handlers and effects. It follows a change while the page is open. Do not call `matchMedia` for it elsewhere or import `useReducedMotion` from `motion`.
+- `MotionConfig` in `App.tsx` turns off transform and layout animation; the CSS rule in `styles.css` ends CSS animation and transition. Anything else needs its own branch: opacity or `fontStretch` entrances (`initial={false}`), rAF tweens (jump to the end), momentum, `scrollIntoView`/`scrollBy` (`instant`).
+- Off under reduced motion: 3D (the DOM `StageFallback` stays and the chunk is not loaded), Lenis, route wipe, confetti, count-ups, pointer parallax, drop-ins. Gameplay timing (memorise countdown, reaction wait) is unchanged. Results show their final state at once.
+
+#### Accessibility and responsive checks
+- Test at 360, 390, 820, 1366x650 and 1440 wide: no horizontal overflow, home Play visible without scrolling at 390x844 and 1366x650, one `h1` per page, contrast at least 4.5:1.
+- Keyboard through every flow with a visible focus ring; focus moves to the next control after each game phase (the ScaleGuess board on a new match; closing the category dialog without picking returns focus to its button). Dialogs use `Dialog` (native modal, Esc, focus return).
+- A button's accessible name contains its visible text. Decorative avatars and third-party overlays stay out of the tab order.
+- Every fetch has a loading state and an announced error with a retry. Lazy pages sit inside `LoadError`.
+- The ScaleGuess loupe (`ScaleLoupe`) lives outside the board (under it; beside it from 1360px), never over a label or silhouette, and never changes board scale. Under 1360px its dock keeps its height when empty, so Lock in does not jump.
+- **ScaleGuess result:** reference, guess and truth stand side by side on one baseline at one scale (`layoutResult` in `game/geometry.ts`), never over each other, each labelled under the floor. Guess outline and height rule are dashed, truth solid. The playing board is unchanged and scoring is not involved.
+- axe-core (injected from outside the repo) should report no violations. Say what was emulated and what still needs a real device or screen reader.
+
+#### No fabricated statistics (required)
+No invented ratings, player counts, accuracy figures, play times, download numbers, percentile claims or sample players, on any screen or in client data. Show data the server returned, a fact that is true in the code, or an empty state. Popularity or ranking sections need real data.
+
+#### Silhouettes
+`scripts/silhouettes/`: `items.json` (id, name, category, metres, axis, description, sourceNote, topics), `sources.json` (URL, author, licence, or `"art": true` for geometry drawn in `geometry.mjs`).
+1. `node scripts/silhouettes/fetch.mjs <new empty dir outside the repo>` downloads sources. Treat downloads as untrusted data.
+2. `node scripts/silhouettes/build.mjs <that dir>` writes `public/silhouettes/*.svg`, `src/data/catalog.json` and `ATTRIBUTION.md`, and fails on padding over 2px or size over the limit. Needs `rsvg-convert` and ImageMagick.
+3. Look at the result by eye. Adding an object means one entry in each JSON file (and a puzzle pair in `src/data/puzzleSets.json`).
+
+Licences allowed: CC0, public domain, CC BY. No SA or NC. The box must be what the measurement measures: side view for animals and vehicles, elevation for buildings, no flames, masts, riders or scenery unless the number includes them; animals face right. **Never change an existing item's id, name, axis or measurement** (scoring data).
 
 ---
 
@@ -184,7 +296,7 @@ All development commands must be executed from the repository root:
 | **Preview Client** | `npm run preview` | Starts local HTTP preview server for the compiled client build. |
 
 > [!NOTE]
-> There is currently no unit test framework installed (Vitest/Jest). Do not install test packages without explicit user instructions. Code verification is performed via `npm run lint`, `npx tsc -b`, server type-checking, and runtime health probes.
+> Tests use the built-in `node:test` runner: `npm test`. Do not add a test framework without explicit user instructions.
 
 ---
 
@@ -193,13 +305,12 @@ All development commands must be executed from the repository root:
 All AI agents must strictly follow these non-negotiable guidelines:
 
 ### 1. Zero-Padding SVG Bounding-Box Requirements
-- **Exact Geometric Bounds:** All silhouette SVGs used in estimation games must be normalized so that the `viewBox` coordinates (`minX`, `minY`, `width`, `height`) tightly bound the visible vector path with **zero padding**.
+- **Exact Geometric Bounds:** All silhouette SVGs used in estimation games must be normalized so that the `viewBox` coordinates (`minX`, `minY`, `width`, `height`) tightly bound the visible vector path, with **no padding** (the build allows 2px at 1000px for antialiasing).
 - **No Letterboxing or White Margins:** Artificial margins, internal padding, or oversized viewports distort real-world physical scale calculations (`meters-to-pixels` transformations).
-- **Automated Normalization:** Use `server/scripts/normalizeSvg.ts` to compute exact quadratic and cubic Bezier curve extrema and rewrite the SVG `viewBox` and path offsets when ingesting new silhouettes.
+- **Automated Normalization:** `scripts/silhouettes/build.mjs` traces each source into one path with a tight `viewBox` and verifies it (see section 3.4).
 
-### 2. No Unrequested Layout Bloat
-- **Restraint and Focus:** Keep interfaces sleek, purposeful, and lightweight. Never introduce unrequested banners, duplicate action buttons, excessive wrapper containers, or non-functional decorative widgets.
-- **Minimal UI Copy:** Keep instructions, labels, and toast messages short, confident, and direct. Avoid chatty or redundant explanation blocks inside game loops.
+### 2. Brief UI Copy
+Keep instructions, labels and status messages short, confident and direct. No explanation blocks inside game loops. Do not invent data (see "No fabricated statistics" in section 3.4).
 
 ### 3. TypeScript & Lint Verification Protocol
 - **Continuous Validation:** After modifying any TypeScript or component file, agents must immediately run:
@@ -236,6 +347,13 @@ All AI agents must strictly follow these non-negotiable guidelines:
 - **Active Stylesheet:** The active stylesheet is `src/styles.css` (imported in `src/main.tsx`).
 
 ### Security & Authentication
-- **Password Hashing:** Passwords must be hashed using `bcryptjs` with 10 salt rounds prior to persistence.
-- **Parameterized Queries:** Always use parameterized SQL placeholders (`$1, $2, ...`) to prevent SQL injection.
-- **Secret Hygiene:** Never hardcode secrets in client bundles or commit `.env` files to source control.
+- **Sessions:** JWT in the `synapse_session` cookie (HttpOnly, SameSite=Lax, Secure in production, `JWT_EXPIRES_IN`, default 7 days). Sign-out revokes it in the database. Client code never sees the token; call the API through `apiFetch` (`src/lib/apiConfig.ts`).
+- **CSRF:** every POST, PUT, PATCH and DELETE needs the `X-Synapse-CSRF` header (or a Bearer token).
+- **Same origin:** the client and `/api` must share an origin (Vercel rewrite, Vite proxy).
+- **Rate limits:** `middleware/rateLimit.ts`, counted in the database. Add one to any new write or expensive route.
+- **Score integrity:** the server computes every score from round data and validates it in `server/src/validate.ts`. Game data still originates in the browser, so results are plausible, not proven. After changing ScaleGuess objects run `node scripts/scale-truth.mjs`.
+- **Production** (`NODE_ENV=production` or Vercel) refuses to start without `JWT_SECRET` and `DATABASE_URL`.
+- **Errors:** never return database or provider messages to clients.
+- **Passwords:** `bcryptjs`, 12 rounds. **SQL:** parameterized placeholders only. **Secrets:** never in client bundles or git.
+- **Schema changes:** additive and idempotent only (`initDb` runs on every start).
+- **Tests:** `npm test` (node:test; in-memory, or a local PostgreSQL via `TEST_DATABASE_URL`).
