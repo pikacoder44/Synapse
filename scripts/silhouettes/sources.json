@@ -1,0 +1,752 @@
+{
+ "airbus_a380": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "aa_battery": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "ant": {
+  "url": "https://images.phylopic.org/images/f4d28481-3b28-4cdb-9877-9b9d4f07e5f2/vector.svg",
+  "page": "https://www.phylopic.org/images/f4d28481-3b28-4cdb-9877-9b9d4f07e5f2",
+  "author": "T. Michael Keesey",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": true
+ },
+ "bacteriophage": {
+  "url": "https://images.phylopic.org/images/bf31335c-c9f2-4954-b801-2bed3e5900d4/vector.svg",
+  "page": "https://www.phylopic.org/images/bf31335c-c9f2-4954-b801-2bed3e5900d4",
+  "author": "Ninjatacoshell",
+  "licence": "https://creativecommons.org/licenses/by/4.0/",
+  "flip": false
+ },
+ "hot_air_balloon": {
+  "url": "https://openclipart.org/download/264659",
+  "page": "https://openclipart.org/detail/264659/hot-air-balloon-silhouette",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/"
+ },
+ "banana": {
+  "url": "https://openclipart.org/download/12985",
+  "page": "https://openclipart.org/detail/12985/banana",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "alpha": true,
+  "rotate": 22
+ },
+ "baseball_bat": {
+  "url": "https://openclipart.org/download/505",
+  "page": "https://openclipart.org/detail/505/baseball-bat",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "th": 0.97
+ },
+ "basketball": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "basketball_hoop": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "bicycle": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "big_ben": {
+  "url": "https://openclipart.org/download/221971",
+  "page": "https://openclipart.org/detail/221971/big-ben-tower-illustration",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "th": 0.93
+ },
+ "blue_whale": {
+    "art": true,
+    "author": "Synapse",
+    "licence": "Project original"
+  },
+ "boeing_737": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "brachiosaurus": {
+  "url": "https://images.phylopic.org/images/1e6b0240-6249-4149-8499-5f1c08079bcc/vector.svg",
+  "page": "https://www.phylopic.org/images/1e6b0240-6249-4149-8499-5f1c08079bcc",
+  "author": "Amy Beauvois",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": true
+ },
+ "brown_bear": {
+  "url": "https://images.phylopic.org/images/5629fae2-1da6-479d-bfeb-08a59a58121a/vector.svg",
+  "page": "https://www.phylopic.org/images/5629fae2-1da6-479d-bfeb-08a59a58121a",
+  "author": "Margot Michaud",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": false
+ },
+ "burj_khalifa": {
+  "url": "https://openclipart.org/download/275637",
+  "page": "https://openclipart.org/detail/275637/burj-khalifa-silhouette",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/"
+ },
+ "saguaro": {
+  "url": "https://images.phylopic.org/images/b95ba2c8-8b80-4346-acd9-b27ea03622f9/vector.svg",
+  "page": "https://www.phylopic.org/images/b95ba2c8-8b80-4346-acd9-b27ea03622f9",
+  "author": "Saguaro Pictures (source photo) and T. Michael Keesey",
+  "licence": "https://creativecommons.org/licenses/by/3.0/"
+ },
+ "car_sedan": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "cat": {
+  "url": "https://images.phylopic.org/images/fa2efb29-cfab-4130-88ee-0c4bf05b6ab6/vector.svg",
+  "page": "https://www.phylopic.org/images/fa2efb29-cfab-4130-88ee-0c4bf05b6ab6",
+  "author": "Kawinwit Kittipalawattanapol",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": true,
+  "draw": {
+   "width": 900,
+   "erase": "polygon 0,0 235,0 235,249 212,262 192,318 150,335 0,335",
+   "tail": "path 'M 220,262 C 150,262 146,340 168,450'",
+   "thickness": 30
+  }
+ },
+ "ceres": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "chicken_egg": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "child": {
+  "url": "https://openclipart.org/download/250836",
+  "page": "https://openclipart.org/detail/250836/family-holding-hands-minus-ground-silhouette",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "crop": [
+   0.808,
+   0,
+   0.192,
+   1
+  ]
+ },
+ "coconut_palm": {
+  "url": "https://images.phylopic.org/images/2dc5f2ee-1fda-4115-9fc6-b8aba1071348/vector.svg",
+  "page": "https://www.phylopic.org/images/2dc5f2ee-1fda-4115-9fc6-b8aba1071348",
+  "author": "T. Michael Keesey",
+  "licence": "https://creativecommons.org/publicdomain/mark/1.0/",
+  "flip": false
+ },
+ "coffee_mug": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "colossal_titan": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Fan drawing by Synapse; character belongs to its owner"
+ },
+ "colosseum": {
+  "url": "https://openclipart.org/download/323",
+  "page": "https://openclipart.org/detail/323/roman-coliseum",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "th": 0.7
+ },
+ "concorde": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "coronavirus": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "cow": {
+   "url": "https://images.phylopic.org/images/415714b4-859c-4d1c-9ce0-9e1081613df7/vector.svg",
+   "page": "https://www.phylopic.org/images/415714b4-859c-4d1c-9ce0-9e1081613df7",
+   "author": "Steven Traver",
+   "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "flip": true
+ },
+ "saltwater_crocodile": {
+  "url": "https://images.phylopic.org/images/00fe034c-1703-4705-b9c8-8910afee38ff/vector.svg",
+  "page": "https://www.phylopic.org/images/00fe034c-1703-4705-b9c8-8910afee38ff",
+  "author": "Matthew Speight",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": true
+ },
+ "desk_lamp": {
+  "url": "https://openclipart.org/download/275125",
+  "page": "https://openclipart.org/detail/275125/lamp",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "alpha": true
+ },
+ "dna_strand": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "dog": {
+  "url": "https://images.phylopic.org/images/6f3ebbc6-be53-4216-b45b-946f7984669b/vector.svg",
+  "page": "https://www.phylopic.org/images/6f3ebbc6-be53-4216-b45b-946f7984669b",
+  "author": "Margot Michaud",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": false,
+  "draw": {
+   "width": 900,
+   "erase": "polygon 0,0 175,0 175,232 122,232 98,248 78,285 0,300",
+   "tail": "path 'M 112,248 C 40,262 16,340 30,440'",
+   "thickness": 30
+  }
+ },
+ "bottlenose_dolphin": {
+  "url": "https://images.phylopic.org/images/ddaedcc2-7fb3-4b1e-a8e9-e3074b2e58a7/vector.svg",
+  "page": "https://www.phylopic.org/images/ddaedcc2-7fb3-4b1e-a8e9-e3074b2e58a7",
+  "author": "Michael Day",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": true
+ },
+ "donut": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "door": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "double_decker": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "earth": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "eiffel_tower": {
+  "url": "https://openclipart.org/download/220750",
+  "page": "https://openclipart.org/detail/220750/eiffel-tower-silhouette",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/"
+ },
+ "elephant": {
+  "url": "https://images.phylopic.org/images/fb84ef24-5eb8-4fb7-bf36-d20ebbfdd125/vector.svg",
+  "page": "https://www.phylopic.org/images/fb84ef24-5eb8-4fb7-bf36-d20ebbfdd125",
+  "author": "Sarah Werning",
+  "licence": "https://creativecommons.org/licenses/by/3.0/",
+  "flip": false
+ },
+ "empire_state": {
+  "url": "https://openclipart.org/download/5326",
+  "page": "https://openclipart.org/detail/5326/art-deco-empire-state-building",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "th": 0.75
+ },
+ "formula_1_car": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "flamingo": {
+  "url": "https://images.phylopic.org/images/13c0e1b9-e3b2-461d-ba61-1ff8b9daee39/vector.svg",
+  "page": "https://www.phylopic.org/images/13c0e1b9-e3b2-461d-ba61-1ff8b9daee39",
+  "author": "Shreyas Arashanapalli",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": false
+ },
+ "football_pitch": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "frog": {
+  "url": "https://images.phylopic.org/images/c387bde8-a9de-4101-928b-e99f2a7a33e5/vector.svg",
+  "page": "https://www.phylopic.org/images/c387bde8-a9de-4101-928b-e99f2a7a33e5",
+  "author": "Jose Carlos Arenas-Monroy",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": true
+ },
+ "game_controller": {
+  "url": "https://openclipart.org/download/212647",
+  "page": "https://openclipart.org/detail/212647/gamepad-black",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "th": 0.45
+ },
+ "giraffe": {
+  "url": "https://images.phylopic.org/images/7a0981e5-7614-4922-8e92-42098499cc8b/vector.svg",
+  "page": "https://www.phylopic.org/images/7a0981e5-7614-4922-8e92-42098499cc8b",
+  "author": "Matthew Speight",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": false
+ },
+ "godzilla": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Fan drawing by Synapse; character belongs to its owner"
+ },
+ "golden_gate": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "golf_ball": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "gorilla": {
+  "url": "https://images.phylopic.org/images/142e0571-3b5f-443d-a887-b572a224ea22/vector.svg",
+  "page": "https://www.phylopic.org/images/142e0571-3b5f-443d-a887-b572a224ea22",
+  "author": "Margot Michaud",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": false
+ },
+ "grain_of_sand": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "guitar": {
+  "url": "https://openclipart.org/download/171161",
+  "page": "https://openclipart.org/detail/171161/acoustic-guitar-silhouette",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/"
+ },
+ "helicopter": {
+  "url": "https://openclipart.org/download/277060",
+  "page": "https://openclipart.org/detail/277060/civilian-helicopter-silhouette",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": true
+ },
+ "honeybee": {
+  "url": "https://images.phylopic.org/images/5fdc4327-2881-4664-9e42-f176d95568c9/vector.svg",
+  "page": "https://www.phylopic.org/images/5fdc4327-2881-4664-9e42-f176d95568c9",
+  "author": "Kamil S. Jaron",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": true
+ },
+ "horse": {
+  "url": "https://images.phylopic.org/images/85d95128-912c-427a-9542-138e1dbf5651/vector.svg",
+  "page": "https://www.phylopic.org/images/85d95128-912c-427a-9542-138e1dbf5651",
+  "author": "Mercedes Yrayzoz (vectorized by T. Michael Keesey)",
+  "licence": "https://creativecommons.org/licenses/by/3.0/",
+  "flip": true
+ },
+ "housefly": {
+  "url": "https://images.phylopic.org/images/9eb63a96-ec96-4d51-8c2f-ec330d0b51b2/vector.svg",
+  "page": "https://www.phylopic.org/images/9eb63a96-ec96-4d51-8c2f-ec330d0b51b2",
+  "author": "Kamil S. Jaron",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": false
+ },
+ "hubble": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "human": {
+  "url": "https://openclipart.org/download/260145",
+  "page": "https://openclipart.org/detail/260145/casual-man",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/"
+ },
+ "human_hair": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "iphone": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "iron_giant": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Fan drawing by Synapse; character belongs to its owner"
+ },
+ "iss": {
+  "url": "https://openclipart.org/download/128917",
+  "page": "https://openclipart.org/detail/128917/international-space-station",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/"
+ },
+ "jupiter": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "red_kangaroo": {
+  "url": "https://images.phylopic.org/images/46cc984c-240f-461f-a8d4-7dcf3e0088d9/vector.svg",
+  "page": "https://www.phylopic.org/images/46cc984c-240f-461f-a8d4-7dcf3e0088d9",
+  "author": "Mathew Callaghan",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": false
+ },
+ "laptop": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "light_bulb": {
+  "url": "https://openclipart.org/download/282977",
+  "page": "https://openclipart.org/detail/282977/light-bulb-silhouette-2",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/"
+ },
+ "lion": {
+  "url": "https://images.phylopic.org/images/b2ea5bb0-2208-4b2d-8734-0432be9b9ce8/vector.svg",
+  "page": "https://www.phylopic.org/images/b2ea5bb0-2208-4b2d-8734-0432be9b9ce8",
+  "author": "Lisa Nicvert",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": true
+ },
+ "mario": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Fan drawing by Synapse; character belongs to its owner"
+ },
+ "mars": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "master_chief": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Fan drawing by Synapse; character belongs to its owner"
+ },
+ "mercury": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "moon": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "motorcycle": {
+  "url": "https://openclipart.org/download/337499",
+  "page": "https://openclipart.org/detail/337499/motorcycle-silhouette",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/"
+ },
+ "mount_everest": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "house_mouse": {
+  "url": "https://images.phylopic.org/images/c8f71c27-71db-4b34-ac2d-e97fea8762cf/vector.svg",
+  "page": "https://www.phylopic.org/images/c8f71c27-71db-4b34-ac2d-e97fea8762cf",
+  "author": "Jiro Wada",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": false
+ },
+ "neutron_star": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "oak": {
+  "url": "https://images.phylopic.org/images/43afe2df-ab6c-47e6-a105-c0a82b8af1c5/vector.svg",
+  "page": "https://www.phylopic.org/images/43afe2df-ab6c-47e6-a105-c0a82b8af1c5",
+  "author": "Carlo De Rito",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": false
+ },
+ "olympus_mons": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "optimus_prime": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Fan drawing by Synapse; character belongs to its owner"
+ },
+ "ostrich": {
+  "url": "https://images.phylopic.org/images/31789d9c-30e0-4f40-8c21-6f76cd5d339b/vector.svg",
+  "page": "https://www.phylopic.org/images/31789d9c-30e0-4f40-8c21-6f76cd5d339b",
+  "author": "Marie Attard",
+  "licence": "https://creativecommons.org/publicdomain/mark/1.0/",
+  "flip": false
+ },
+ "penguin": {
+  "url": "https://images.phylopic.org/images/4c20cc68-1acd-4c5a-adfe-86a61609748b/vector.svg",
+  "page": "https://www.phylopic.org/images/4c20cc68-1acd-4c5a-adfe-86a61609748b",
+  "author": "Alexandre Vong",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": false
+ },
+ "piano": {
+  "url": "https://openclipart.org/download/174964",
+  "page": "https://openclipart.org/detail/174964/grand-piano",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "alpha": true
+ },
+ "pikachu": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Fan drawing by Synapse; character belongs to its owner"
+ },
+ "pineapple": {
+  "url": "https://openclipart.org/download/12995",
+  "page": "https://openclipart.org/detail/12995/pineapple",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "th": 0.85
+ },
+ "pisa_tower": {
+  "url": "https://openclipart.org/download/1186",
+  "page": "https://openclipart.org/detail/1186/leaning-tower-of-pisa",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "th": 0.75
+ },
+ "pizza": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "polar_bear": {
+  "url": "https://images.phylopic.org/images/a12876cb-0930-4310-8ea8-2378df8164e3/vector.svg",
+  "page": "https://www.phylopic.org/images/a12876cb-0930-4310-8ea8-2378df8164e3",
+  "author": "Margot Michaud",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": true
+ },
+ "pyramid_giza": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "quarter_coin": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "rabbit": {
+  "url": "https://images.phylopic.org/images/d71fcd12-90f6-40c4-b918-0dac0ba3e809/vector.svg",
+  "page": "https://www.phylopic.org/images/d71fcd12-90f6-40c4-b918-0dac0ba3e809",
+  "author": "Anthony Caravaggi",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": true
+ },
+ "red_blood_cell": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "redwood": {
+  "url": "https://images.phylopic.org/images/fb9c2a60-4736-44c3-910b-f18ca98d42b4/vector.svg",
+  "page": "https://www.phylopic.org/images/fb9c2a60-4736-44c3-910b-f18ca98d42b4",
+  "author": "Andy Wilson",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": false
+ },
+ "refrigerator": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "saturn": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "saturn_v": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "school_bus": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "seawise_giant": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "great_white_shark": {
+  "url": "https://images.phylopic.org/images/c50d0750-bd34-4c16-a6d9-d4e46d2b1d48/vector.svg",
+  "page": "https://www.phylopic.org/images/c50d0750-bd34-4c16-a6d9-d4e46d2b1d48",
+  "author": "Russell Engelman",
+  "licence": "https://creativecommons.org/licenses/by/4.0/",
+  "flip": false
+ },
+ "skateboard": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "soccer_ball": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "soda_can": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "space_shuttle": {
+  "url": "https://openclipart.org/download/814",
+  "page": "https://openclipart.org/detail/814/space-shuttle",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "alpha": true
+ },
+ "spongebob": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Fan drawing by Synapse; character belongs to its owner"
+ },
+ "statue_of_liberty": {
+  "url": "https://openclipart.org/download/275832",
+  "page": "https://openclipart.org/detail/275832/statue-of-liberty-type-2-silhouette",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/"
+ },
+ "stegosaurus": {
+  "url": "https://images.phylopic.org/images/173f44e3-2db7-4c98-b41f-6ab58093a145/vector.svg",
+  "page": "https://www.phylopic.org/images/173f44e3-2db7-4c98-b41f-6ab58093a145",
+  "author": "Andrew A. Farke",
+  "licence": "https://creativecommons.org/licenses/by/3.0/",
+  "flip": true
+ },
+ "sun": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "sunflower": {
+  "url": "https://openclipart.org/download/2737",
+  "page": "https://openclipart.org/detail/2737/sunflower",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "alpha": true
+ },
+ "surfboard": {
+  "url": "https://openclipart.org/download/70687",
+  "page": "https://openclipart.org/detail/70687/summer-surfboard",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "alpha": true,
+  "rotate": 90
+ },
+ "swimming_pool": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "taj_mahal": {
+  "url": "https://openclipart.org/download/23245",
+  "page": "https://openclipart.org/detail/23245/taj-mahal",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "alpha": true,
+  "crop": [
+   0.04,
+   0,
+   0.96,
+   0.62
+  ]
+ },
+ "tardigrade": {
+  "url": "https://images.phylopic.org/images/0957b8c0-a052-4f7d-a1ac-95f2179c6582/vector.svg",
+  "page": "https://www.phylopic.org/images/0957b8c0-a052-4f7d-a1ac-95f2179c6582",
+  "author": "Fernando Carezzano",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": false
+ },
+ "tennis_ball": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "tennis_court": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "tennis_racket": {
+  "url": "https://openclipart.org/download/15200",
+  "page": "https://openclipart.org/detail/15200/tennis-racket",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "rotate": 90
+ },
+ "titanic": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "trex": {
+  "url": "https://images.phylopic.org/images/ccb9b896-20b5-4e0b-8979-001742a884c5/vector.svg",
+  "page": "https://www.phylopic.org/images/ccb9b896-20b5-4e0b-8979-001742a884c5",
+  "author": "Richard Rich",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": true
+ },
+ "triceratops": {
+  "url": "https://images.phylopic.org/images/57d2507a-be74-453b-8522-f6993b2fc401/vector.svg",
+  "page": "https://www.phylopic.org/images/57d2507a-be74-453b-8522-f6993b2fc401",
+  "author": "Richard Rich",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "flip": true
+ },
+ "water_molecule": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "watermelon": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ },
+ "wind_turbine": {
+  "url": "https://openclipart.org/download/3386",
+  "page": "https://openclipart.org/detail/3386/wind-turbine",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/"
+ },
+ "windmill": {
+  "url": "https://openclipart.org/download/288589",
+  "page": "https://openclipart.org/detail/288589/windmill-silhouette-2",
+  "author": "Openclipart contributor",
+  "licence": "https://creativecommons.org/publicdomain/zero/1.0/"
+ },
+ "wine_bottle": {
+  "art": true,
+  "author": "Synapse",
+  "licence": "Project original"
+ }
+}
