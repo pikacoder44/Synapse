@@ -3,63 +3,32 @@ import {
   saveNotColorBlindScore,
   getNotColorBlindLeaderboard,
   getUserNotColorBlindScores,
-  HsbColor,
 } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import { scoreLimit } from '../middleware/rateLimit.js';
+import { canViewHistory } from '../privacy.js';
+import { parseColorRounds, queryLimit, submissionId } from '../validate.js';
 
 const router = Router();
 
-function isValidHsb(val: unknown): val is HsbColor {
-  if (!val || typeof val !== 'object') return false;
-  const c = val as Record<string, unknown>;
-  return (
-    typeof c.h === 'number' &&
-    !isNaN(c.h) &&
-    typeof c.s === 'number' &&
-    !isNaN(c.s) &&
-    typeof c.b === 'number' &&
-    !isNaN(c.b)
-  );
-}
-
 /**
  * POST /api/scores/not-color-blind
- * Save a completed Not Color Blind score. Requires authenticated user.
+ * Save a completed five-round match. Requires authenticated user.
+ * The score is computed here from the colours; a submitted total is ignored.
  */
-router.post('/', requireAuth, async (req: Request, res: Response): Promise<void> => {
-  const { score, targetHsb, predictedHsb, timeTakenSeconds } = req.body ?? {};
-
-  // Validate score: range [0, 500] (5 rounds x 100 max)
-  if (typeof score !== 'number' || isNaN(score) || score < 0 || score > 500) {
-    res.status(400).json({ error: 'score must be a valid number between 0 and 500.' });
-    return;
-  }
-
-  // Validate timeTakenSeconds: non-negative finite number
-  if (typeof timeTakenSeconds !== 'number' || isNaN(timeTakenSeconds) || timeTakenSeconds < 0) {
-    res.status(400).json({ error: 'timeTakenSeconds must be a non-negative number.' });
-    return;
-  }
-
-  // Validate non-empty HSB objects
-  if (!isValidHsb(targetHsb) || !isValidHsb(predictedHsb)) {
-    res.status(400).json({
-      error: 'targetHsb and predictedHsb must be valid objects with numeric h, s, and b values.',
-    });
+router.post('/', requireAuth, scoreLimit, async (req: Request, res: Response): Promise<void> => {
+  const match = parseColorRounds(req.body?.rounds);
+  if (!match) {
+    res.status(400).json({ error: 'rounds must be five rounds with targetHsb, predictedHsb and timeTakenSeconds.' });
     return;
   }
 
   try {
-    const effectiveUserId = String(req.user!.userId);
-    const effectivePlayerName = req.user!.username || 'Player';
-
     const scoreRecord = await saveNotColorBlindScore({
-      userId: effectiveUserId,
-      playerName: effectivePlayerName,
-      score,
-      targetHsb,
-      predictedHsb,
-      timeTakenSeconds,
+      userId: String(req.user!.userId),
+      playerName: req.user!.username || 'Player',
+      ...match,
+      submissionId: submissionId(req.body?.submissionId),
     });
 
     res.status(201).json({
@@ -78,7 +47,7 @@ router.post('/', requireAuth, async (req: Request, res: Response): Promise<void>
  */
 router.get('/leaderboard', async (req: Request, res: Response): Promise<void> => {
   try {
-    const limit = req.query.limit ? Number(req.query.limit) : 50;
+    const limit = queryLimit(req.query.limit, 50);
     const leaderboard = await getNotColorBlindLeaderboard(limit);
 
     res.status(200).json({
@@ -103,8 +72,8 @@ router.get('/user/:userId', async (req: Request, res: Response): Promise<void> =
       res.status(400).json({ error: 'userId parameter is required.' });
       return;
     }
-    const limit = req.query.limit ? Number(req.query.limit) : 10;
-    const scores = await getUserNotColorBlindScores(userId, limit);
+    const limit = queryLimit(req.query.limit, 10);
+    const scores = (await canViewHistory(userId, req.user?.userId)) ? await getUserNotColorBlindScores(userId, limit) : [];
 
     res.status(200).json({
       success: true,

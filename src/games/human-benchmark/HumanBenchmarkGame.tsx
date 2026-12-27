@@ -1,17 +1,10 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import { motion } from "motion/react";
-import {
-  Zap,
-  Play,
-  RotateCw,
-  Trophy,
-  AlertTriangle,
-  ChevronRight,
-  Sparkles,
-  Gauge,
-  CheckCircle2,
-  LogIn,
-} from "lucide-react";
+import { useState, useEffect, useRef, useCallback, type MouseEvent, type ReactNode } from "react";
+import { GuestPrompt } from "@/components/game/GuestPrompt";
+import { MatchStage } from "@/components/result/MatchStage";
+import { ArcadeButton } from "@/components/common/ArcadeButton";
+import { useSequence } from "@/motion/useSequence";
+import { Meter } from "@/components/game/Meter";
+import { RoundTicks } from "@/components/game/RoundTicks";
 import {
   type GamePhase,
   type TargetColor,
@@ -23,7 +16,19 @@ import {
   submitHumanBenchmarkScore,
   getHumanBenchmarkPersonalBest,
 } from "@/lib/humanBenchmarkApi";
+import { newSubmissionId } from "@/lib/apiConfig";
 import { useAuth } from "@/context/AuthContext";
+
+const TOTAL_ROUNDS = 5;
+/** End of the reaction rule in ms: 400, or the next full hundred for slower times. */
+const scaleFor = (ms: number) => Math.max(400, Math.ceil(ms / 100) * 100);
+const TAP_GUARD_MS = 350;
+
+// One box for every phase, so nothing jumps between them
+const FRAME =
+  "h-[clamp(320px,calc(100svh-300px),520px)] sm:h-[clamp(320px,calc(100svh-300px),720px)] rounded-lg overflow-hidden select-none";
+const SURFACE = `${FRAME} flex flex-col items-center justify-center p-6 text-center`;
+const ACTIONS = "mt-3 min-h-12 flex flex-col sm:flex-row sm:items-center justify-between gap-3";
 
 export interface HumanBenchmarkGameProps {
   onViewLeaderboard: () => void;
@@ -53,9 +58,13 @@ export function HumanBenchmarkGame({
   // Final match submission state
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isScoreSaved, setIsScoreSaved] = useState<boolean>(false);
+  const [saveFailed, setSaveFailed] = useState<boolean>(false);
   const [isPersonalBest, setIsPersonalBest] = useState<boolean>(false);
   const [personalBest, setPersonalBest] = useState<number>(() => getHumanBenchmarkPersonalBest());
   const [pendingMatchData, setPendingMatchData] = useState<PendingBenchmarkMatch | null>(null);
+
+  // One id for the match on screen; Start makes the next one
+  const matchIdRef = useRef(newSubmissionId());
 
   // Cleanup pending timer on unmount
   useEffect(() => {
@@ -94,10 +103,12 @@ export function HumanBenchmarkGame({
    * Start the complete 5-round match from Round 1.
    */
   const handleStartGame = () => {
+    matchIdRef.current = newSubmissionId();
     setRoundResults([]);
     setLatestRoundResult(null);
     setIsPersonalBest(false);
     setIsScoreSaved(false);
+    setSaveFailed(false);
     setPendingMatchData(null);
     startRound(1);
   };
@@ -119,7 +130,12 @@ export function HumanBenchmarkGame({
     if (phase === "READY") {
       // Calculate reaction latency with high-resolution performance.now()
       const now = performance.now();
-      const reactionMs = Math.max(1, Math.round(now - readyStartTimeRef.current));
+      const reactionMs = Math.round(now - readyStartTimeRef.current);
+      // Under 100 ms is a guess, not a reaction; the server refuses it (server/src/validate.ts)
+      if (reactionMs < 100) {
+        setPhase("FALSE_START");
+        return;
+      }
       const ratingInfo = getReflexRating(reactionMs);
 
       const result: RoundResult = {
@@ -136,14 +152,15 @@ export function HumanBenchmarkGame({
       setRoundResults(updatedResults);
       setLatestRoundResult(result);
 
-      if (currentRound >= 5) {
+      // The last time is shown like the others; the summary follows from its button
+      setPhase("ROUND_RESULT");
+
+      if (currentRound >= TOTAL_ROUNDS) {
         // Match completed! Calculate average
         const averageMs = Math.round(
           updatedResults.reduce((acc, r) => acc + r.reactionMs, 0) / updatedResults.length
         );
         const roundsList = updatedResults.map((r) => r.reactionMs);
-
-        setPhase("MATCH_SUMMARY");
 
         // If user is unauthenticated / guest, skip calling POST score API and cache pending match
         if (!isAuthenticated || !token || !user) {
@@ -159,11 +176,13 @@ export function HumanBenchmarkGame({
             playerName: user?.name || user?.username || "Player",
             averageReactionMs: averageMs,
             rounds: roundsList,
-          },
-          token
+            submissionId: matchIdRef.current,
+          }
         )
           .then((res) => {
             setIsScoreSaved(true);
+            // The API client keeps the score on this device when the request fails
+            setSaveFailed(Boolean(res.offlineFallback));
             setPendingMatchData(null);
             if (res.isPersonalBest) {
               setIsPersonalBest(true);
@@ -172,12 +191,11 @@ export function HumanBenchmarkGame({
           })
           .catch((err) => {
             console.warn("Failed to submit score:", err);
+            setSaveFailed(true);
           })
           .finally(() => {
             setIsSubmitting(false);
           });
-      } else {
-        setPhase("ROUND_RESULT");
       }
     }
   }, [phase, currentRound, targetColor, roundResults, user, token, isAuthenticated]);
@@ -192,11 +210,12 @@ export function HumanBenchmarkGame({
           playerName: user?.name || user?.username || "Player",
           averageReactionMs: pendingMatchData.averageMs,
           rounds: pendingMatchData.rounds,
-        },
-        token
+          submissionId: matchIdRef.current,
+        }
       )
         .then((res) => {
           setIsScoreSaved(true);
+          setSaveFailed(Boolean(res.offlineFallback));
           setPendingMatchData(null);
           if (res.isPersonalBest) {
             setIsPersonalBest(true);
@@ -205,6 +224,7 @@ export function HumanBenchmarkGame({
         })
         .catch((err) => {
           console.warn("Failed to auto-submit score upon login:", err);
+          setSaveFailed(true);
         })
         .finally(() => {
           setIsSubmitting(false);
@@ -240,417 +260,290 @@ export function HumanBenchmarkGame({
       ? Math.min(...roundResults.map((r) => r.reactionMs))
       : 0;
 
+  // One scale for the whole summary, so its bars can be compared
+  const summaryScale = scaleFor(Math.max(...roundResults.map((r) => r.reactionMs)));
+
   const finalRating = getReflexRating(averageReactionMs);
 
+  // Keep the keyboard in the game: each phase offers its primary action first
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    rootRef.current
+      ?.querySelector<HTMLElement>(".btn-primary")
+      ?.focus({ preventScroll: true });
+  }, [phase]);
+
+  const isPlaying = phase !== "IDLE" && phase !== "MATCH_SUMMARY";
+  const best = isPersonalBest ? "New personal best. " : "";
+  const status = isSubmitting
+    ? { text: "Saving score" }
+    : saveFailed
+      ? {
+          text: `${best}Score not saved to the leaderboard. Check your connection.`,
+          isError: true,
+        }
+      : isScoreSaved
+        ? { text: `${best}Score saved` }
+        : null;
+
   return (
-    <div className="w-full max-w-4xl mx-auto flex flex-col items-center">
-      {/* ── Active Game Surface ── */}
-      <div className="w-full relative min-h-[440px] sm:min-h-[500px] rounded-3xl overflow-hidden border border-neutral-800/80 bg-neutral-950/60 shadow-2xl backdrop-blur-xl flex flex-col justify-between select-none">
-        {/* ── Stage 1: IDLE (Pre-Game Modal) ── */}
-        {phase === "IDLE" && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.98 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="flex-1 p-6 sm:p-12 flex flex-col items-center justify-center text-center relative z-10"
-          >
-            {/* Ambient Background Glow */}
-            <div
-              className="absolute w-80 h-80 rounded-full blur-3xl opacity-25 bg-emerald-500 pointer-events-none"
-              aria-hidden="true"
-            />
-
-            <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 mb-6 shadow-[0_0_25px_rgba(16,185,129,0.2)]">
-              <Zap className="w-8 h-8 fill-current drop-shadow-[0_0_8px_rgba(16,185,129,0.6)]" />
-            </div>
-
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-400/10 text-emerald-300 border border-emerald-400/30 text-xs font-mono font-medium mb-3">
-              <Gauge className="w-3.5 h-3.5" />
-              <span>5-Round Reflex Calibration</span>
-            </div>
-
-            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white font-sans drop-shadow-md">
-              Human Benchmark
-            </h1>
-
-            <p className="mt-4 text-sm sm:text-base text-neutral-300 max-w-lg leading-relaxed font-sans">
-              Test your visual reflexes across 5 rounds. Click as fast as you can when the target color appears.
-            </p>
-
-            {personalBest > 0 && (
-              <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-neutral-900/80 border border-neutral-700/80 text-xs font-mono text-neutral-300">
-                <Trophy className="w-3.5 h-3.5 text-amber-400" />
-                <span>Your Best Average:</span>
-                <span className="font-bold text-amber-300">{personalBest}ms</span>
-              </div>
-            )}
-
-            <div className="mt-8 flex items-center gap-4 flex-wrap justify-center">
-              <button
-                type="button"
-                id="play-human-benchmark-btn"
-                onClick={handleStartGame}
-                className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl bg-white hover:bg-neutral-100 text-neutral-950 font-bold text-sm tracking-tight shadow-xl hover:shadow-2xl active:scale-95 transition-all duration-100 will-change-transform transform-gpu cursor-pointer group"
-              >
-                <Play className="w-4 h-4 fill-current group-hover:scale-110 transition-transform" />
-                <span>Play Now</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onViewLeaderboard}
-                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-neutral-900/80 hover:bg-neutral-850 border border-neutral-700/80 hover:border-neutral-600 text-neutral-200 hover:text-white font-semibold text-sm tracking-tight active:scale-95 transition-all duration-100 will-change-transform transform-gpu cursor-pointer"
-              >
-                <Trophy className="w-4 h-4 text-amber-400" />
-                <span>Leaderboard</span>
-              </button>
-            </div>
-          </motion.div>
+    <div
+      ref={rootRef}
+      // A held key must not run through the phases
+      onKeyDown={(e) => {
+        if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+      }}
+    >
+      <div className="h-9 mb-2 flex items-center justify-between">
+        {isPlaying ? (
+          <RoundTicks
+            current={currentRound}
+            total={TOTAL_ROUNDS}
+            // Faster is fuller: 150 ms fills the block, 500 ms leaves a sliver
+            fills={roundResults.map((r) => (500 - r.reactionMs) / 350)}
+          />
+        ) : (
+          <span className="type-caption">5 rounds</span>
         )}
+        {personalBest > 0 && (
+          <span className="type-caption">
+            Best <span className="readout text-foreground">{personalBest} ms</span>
+          </span>
+        )}
+      </div>
 
-        {/* ── Stage 2: WAITING (Anticipation Phase) ── */}
-        {phase === "WAITING" && (
+      {phase === "IDLE" && (
+        <>
+          <div className={`${SURFACE} relative bg-well gap-6 [@media(max-height:760px)]:gap-2 border-b-8 border-edge`}>
+            <div className="floor opacity-70" aria-hidden="true" />
+            <ArcadeButton label="Go" className="anim-drop !w-[clamp(180px,32vw,300px)] [@media(max-height:760px)]:!w-32" />
+            <div className="relative">
+              <h2 className="type-hero !text-[clamp(1.75rem,1rem+3vw,3.25rem)] [@media(max-height:760px)]:!text-[1.75rem] max-w-[18ch]">
+                Hit the screen the instant it changes color
+              </h2>
+              <p className="type-body mt-4 [@media(max-height:760px)]:mt-2 mx-auto">
+                Click, tap or press Space. Five rounds, ranked by your average.
+              </p>
+            </div>
+          </div>
+          <div className={`${ACTIONS} sm:justify-end`}>
+            <button
+              type="button"
+              id="play-human-benchmark-btn"
+              onClick={handleStartGame}
+              className="btn btn-primary btn-lg"
+            >
+              Start
+            </button>
+          </div>
+        </>
+      )}
+
+      {phase === "WAITING" && (
+        <>
           <div
             onMouseDown={handleInputTrigger}
             onTouchStart={handleInputTrigger}
-            className="flex-1 flex flex-col items-center justify-center p-6 text-center cursor-pointer bg-neutral-950 hover:bg-neutral-900/80 transition-colors relative overflow-hidden select-none"
+            className={`${SURFACE} bg-well cursor-pointer`}
           >
-            {/* Subtle radar breathing rings */}
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20">
-              <div className="w-72 h-72 rounded-full border border-neutral-700 animate-ping" />
-              <div className="w-96 h-96 rounded-full border border-neutral-800" />
-            </div>
-
-            {/* Header info bar */}
-            <div className="absolute top-6 left-6 right-6 flex items-center justify-between text-xs font-mono text-neutral-500">
-              <span>ROUND {currentRound} / 5</span>
-              <span className="text-neutral-400">WAIT FOR FLASH</span>
-            </div>
-
-            <div className="relative z-10 flex flex-col items-center">
-              <div className="w-14 h-14 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center text-neutral-400 mb-5">
-                <span className="w-4 h-4 rounded-full bg-neutral-700 animate-pulse" />
-              </div>
-
-              <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
-                Wait for <span style={{ color: targetColor.hex }}>{targetColor.name}</span>...
-              </h2>
-
-              <p className="mt-3 text-xs sm:text-sm font-mono text-neutral-400">
-                Click or press Space the instant the screen flashes!
-              </p>
-            </div>
-
-            <div className="absolute bottom-6 text-[11px] font-mono text-neutral-600">
-              CLICK TOO EARLY = FALSE START
-            </div>
+            <h2 className="type-title sm:text-4xl">Wait for {targetColor.name}</h2>
           </div>
-        )}
+          <div className={ACTIONS}>
+            <p className="type-caption">Too early counts as a false start</p>
+          </div>
+        </>
+      )}
 
-        {/* ── Stage 3: READY (Reaction Trigger Phase) ── */}
-        {phase === "READY" && (
+      {/* The stimulus: solid from its first frame. Never animate this element. */}
+      {phase === "READY" && (
+        <>
           <div
             onMouseDown={handleInputTrigger}
             onTouchStart={handleInputTrigger}
             style={{ backgroundColor: targetColor.hex }}
-            className="flex-1 flex flex-col items-center justify-center p-6 text-center cursor-pointer transition-none select-none relative overflow-hidden animate-pulse"
+            className={`${SURFACE} cursor-pointer`}
           >
-            <div className="relative z-10 flex flex-col items-center">
-              <Zap className="w-16 h-16 sm:w-20 sm:h-20 fill-current mb-3 animate-bounce" style={{ color: targetColor.textColor }} />
-              <h1
-                className="text-4xl sm:text-7xl font-black tracking-tighter uppercase font-sans drop-shadow-lg"
-                style={{ color: targetColor.textColor }}
-              >
-                CLICK NOW!
-              </h1>
-              <p
-                className="mt-2 text-sm sm:text-base font-mono font-bold uppercase tracking-wider"
-                style={{ color: targetColor.textColor, opacity: 0.85 }}
-              >
-                Round {currentRound} of 5
-              </p>
-            </div>
+            <span className="text-background font-extrabold text-[clamp(4rem,12vw,8rem)] leading-none [font-stretch:112%]">
+              Now
+            </span>
           </div>
-        )}
+          <div className={ACTIONS} />
+        </>
+      )}
 
-        {/* ── Stage 3B: FALSE_START (Clicked Too Early) ── */}
-        {phase === "FALSE_START" && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="flex-1 flex flex-col items-center justify-center p-6 sm:p-10 text-center bg-rose-950/40 relative overflow-hidden"
-          >
-            <div className="w-16 h-16 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400 mb-5 shadow-[0_0_25px_rgba(244,63,94,0.25)]">
-              <AlertTriangle className="w-8 h-8" />
-            </div>
-
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-400/10 text-rose-300 border border-rose-400/30 text-xs font-mono font-medium mb-3">
-              <span>False Start Triggered</span>
-            </div>
-
-            <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
-              Too early! Wait for the color change.
-            </h2>
-
-            <p className="mt-3 text-xs sm:text-sm text-neutral-300 max-w-md font-sans">
-              You clicked before the target color flashed. Wait for the screen to turn {targetColor.name} before reacting.
-            </p>
-
+      {phase === "FALSE_START" && (
+        <TapGuard key="false-start">
+          <div className={`${SURFACE} bg-card border-t-8 border-destructive`} role="alert">
+            <h2 className="type-hero text-destructive anim-shake">Too early</h2>
+            <p className="type-body mt-4">Wait for the color to change.</p>
+          </div>
+          <div className={`${ACTIONS} sm:justify-end`}>
             <button
               type="button"
               onClick={() => startRound(currentRound)}
-              className="mt-8 inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white hover:bg-neutral-100 text-neutral-950 font-bold text-sm tracking-tight shadow-xl active:scale-95 transition-all cursor-pointer"
+              className="btn btn-primary btn-lg"
             >
-              <RotateCw className="w-4 h-4" />
-              <span>Try Round Again</span>
+              Try again
             </button>
-          </motion.div>
-        )}
+          </div>
+        </TapGuard>
+      )}
 
-        {/* ── Stage 4: ROUND_RESULT (Round Breakdown) ── */}
-        {phase === "ROUND_RESULT" && latestRoundResult && (
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex-1 flex flex-col items-center justify-center p-6 sm:p-10 text-center relative z-10"
-          >
-            {/* Header progress */}
-            <div className="absolute top-6 left-6 right-6 flex items-center justify-between text-xs font-mono text-neutral-500">
-              <span>ROUND {latestRoundResult.roundNumber} / 5 COMPLETED</span>
-              <span className="text-emerald-400">VALID ATTEMPT</span>
-            </div>
-
-            {/* Micro latency icon */}
-            <div className="w-14 h-14 rounded-2xl bg-neutral-900 border border-neutral-800 flex items-center justify-center text-emerald-400 mb-4 shadow-inner">
-              <Gauge className="w-7 h-7" />
-            </div>
-
-            {/* Reaction time display */}
-            <div className="flex items-baseline justify-center gap-1.5">
-              <span className="text-5xl sm:text-7xl font-black font-mono tracking-tight text-white drop-shadow-md">
-                {latestRoundResult.reactionMs}
-              </span>
-              <span className="text-xl sm:text-2xl font-mono text-neutral-400 font-bold">ms</span>
-            </div>
-
-            {/* Feedback Rating */}
-            <div className="mt-3 flex items-center gap-2">
-              <span className="text-lg">{latestRoundResult.ratingEmoji}</span>
-              <span className={`text-base font-bold font-sans ${latestRoundResult.ratingColor}`}>
-                {latestRoundResult.rating}
-              </span>
-            </div>
-
-            <p className="mt-1 text-xs text-neutral-400 max-w-sm">
-              Color: <span style={{ color: latestRoundResult.targetColor.hex }}>{latestRoundResult.targetColor.name}</span>
-            </p>
-
+      {phase === "ROUND_RESULT" && latestRoundResult && (
+        <TapGuard key="round-result">
+          <RoundReveal key={roundResults.length} results={roundResults} />
+          <div className={ACTIONS}>
+            <p className="type-caption">{latestRoundResult.targetColor.name}</p>
             <button
               type="button"
-              onClick={() => startRound(currentRound + 1)}
-              className="mt-8 inline-flex items-center gap-2 px-7 py-3 rounded-xl bg-white hover:bg-neutral-100 text-neutral-950 font-bold text-sm tracking-tight shadow-xl active:scale-95 transition-all cursor-pointer group"
+              onClick={() => (currentRound >= TOTAL_ROUNDS ? setPhase("MATCH_SUMMARY") : startRound(currentRound + 1))}
+              className="btn btn-primary btn-lg"
             >
-              <span>Next Round ({currentRound + 1}/5)</span>
-              <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              {currentRound >= TOTAL_ROUNDS ? "See results" : "Next round"}
             </button>
-          </motion.div>
-        )}
+          </div>
+        </TapGuard>
+      )}
 
-        {/* ── Stage 5: MATCH_SUMMARY (Final 5-Round Score & Breakdown) ── */}
-        {phase === "MATCH_SUMMARY" && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.98 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="flex-1 p-6 sm:p-10 flex flex-col justify-between relative z-10"
+      {phase === "MATCH_SUMMARY" && (
+        <TapGuard key="summary">
+          <MatchStage
+            title={finalRating.rating}
+            description={finalRating.description}
+            value={averageReactionMs}
+            max={summaryScale}
+            unit="ms average"
+            // All five start together; the fastest round finishes first
+            bars={roundResults.map((r) => ({
+              fill: r.reactionMs / summaryScale,
+              label: String(r.reactionMs),
+              best: r.reactionMs === fastestRoundMs,
+            }))}
+            barDurations={roundResults.map((r) => r.reactionMs * 3)}
+            personalBest={isPersonalBest}
+            celebrate={isPersonalBest || averageReactionMs < 190}
+            metrics={[
+              { label: "Fastest round", value: String(fastestRoundMs), unit: "ms" },
+              ...(personalBest > 0
+                ? [{ label: "Best average", value: String(personalBest), unit: "ms" }]
+                : []),
+            ]}
+            status={status}
+            guestPrompt={
+              !isAuthenticated &&
+              !isScoreSaved && (
+                <GuestPrompt
+                  text="Sign in to save this score to the leaderboard."
+                  onSignIn={openLogin}
+                />
+              )
+            }
+            onPlayAgain={handleStartGame}
+            onLeaderboard={onViewLeaderboard}
           >
-            <div>
-              {/* Header Title & Badges */}
-              <div className="flex flex-col sm:flex-row items-center sm:items-start justify-between gap-4 pb-4 border-b border-neutral-800/80">
-                <div className="text-center sm:text-left">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-400/10 text-emerald-300 border border-emerald-400/30 text-xs font-mono font-medium mb-2">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>5-Round Assessment Complete</span>
-                  </div>
-                  <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-                    Benchmark Results
-                  </h2>
-                </div>
-
-                {isPersonalBest && (
-                  <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-400/15 border border-amber-400/40 text-xs font-mono text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.2)]">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
-                    <span>NEW PERSONAL BEST!</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Main Latency Highlight Box */}
-              <div className="my-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {/* Average Latency (Main Score) */}
-                <div className="sm:col-span-2 p-5 rounded-2xl bg-neutral-900/80 border border-neutral-800 flex flex-col justify-between">
-                  <div className="text-xs font-mono uppercase text-neutral-400">
-                    5-Round Average Reaction Latency
-                  </div>
-                  <div className="my-2 flex items-baseline gap-2">
-                    <span className="text-4xl sm:text-6xl font-black font-mono text-emerald-400 drop-shadow-[0_0_15px_rgba(16,185,129,0.3)]">
-                      {averageReactionMs}
-                    </span>
-                    <span className="text-xl font-mono text-neutral-400 font-bold">ms</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-base">{finalRating.emoji}</span>
-                    <span className={`text-sm font-bold ${finalRating.color}`}>
-                      {finalRating.rating}
-                    </span>
-                    <span className="text-xs text-neutral-500">•</span>
-                    <span className="text-xs text-neutral-400">{finalRating.description}</span>
-                  </div>
-                </div>
-
-                {/* Fastest Single Round */}
-                <div className="p-5 rounded-2xl bg-neutral-900/80 border border-neutral-800 flex flex-col justify-between">
-                  <div className="text-xs font-mono uppercase text-neutral-400">
-                    Fastest Single Round
-                  </div>
-                  <div className="my-2 flex items-baseline gap-1.5">
-                    <span className="text-3xl sm:text-4xl font-black font-mono text-amber-400">
-                      {fastestRoundMs}
-                    </span>
-                    <span className="text-sm font-mono text-neutral-400 font-bold">ms</span>
-                  </div>
-                  <div className="text-[11px] font-mono text-neutral-500">
-                    Peak Neural Reflex
-                  </div>
-                </div>
-              </div>
-
-              {/* Unauthenticated / Guest Leaderboard Guard Banner */}
-              {!isAuthenticated && !isScoreSaved && (
-                <div className="my-5 relative overflow-hidden rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 sm:p-5 backdrop-blur-xl shadow-lg flex flex-col sm:flex-row items-center justify-between gap-4">
-                  <div className="flex items-center gap-3.5 text-center sm:text-left">
-                    <div className="p-2.5 rounded-xl bg-amber-400/20 border border-amber-400/30 text-amber-300 shrink-0">
-                      <Trophy className="w-5 h-5 drop-shadow-[0_0_8px_rgba(251,191,36,0.6)]" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-semibold text-white">
-                        Sign in to save your score and join the global leaderboard.
-                      </p>
-                      <p className="text-xs text-neutral-400 font-mono mt-0.5">
-                        Your {averageReactionMs}ms benchmark will be submitted automatically once signed in.
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={openLogin}
-                    className="shrink-0 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold text-xs shadow-lg shadow-amber-400/25 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
+            <ol>
+              {roundResults.map((r) => {
+                const isFastest = r.reactionMs === fastestRoundMs;
+                return (
+                  <li
+                    key={r.roundNumber}
+                    className={`flex items-center gap-3 sm:gap-4 min-h-14 py-2 border-b ${isFastest ? "" : "text-soft"}`}
                   >
-                    <LogIn className="w-4 h-4" />
-                    <span>Sign In to Submit</span>
-                  </button>
-                </div>
-              )}
-
-              {/* 5-Round Breakdown Table / Bar Chart */}
-              <div className="rounded-xl border border-neutral-800/80 bg-neutral-900/40 p-4">
-                <div className="text-xs font-mono uppercase tracking-wider text-neutral-400 mb-3 flex items-center justify-between">
-                  <span>Round By Round Breakdown</span>
-                  <span>Latency</span>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  {roundResults.map((r) => {
-                    const isBest = r.reactionMs === fastestRoundMs;
-                    // Max scale relative to 400ms for visual bar comparison
-                    const barWidth = Math.min(100, Math.max(15, (r.reactionMs / 400) * 100));
-
-                    return (
-                      <div
-                        key={r.roundNumber}
-                        className="flex items-center justify-between text-xs font-mono p-2 rounded-lg bg-neutral-950/60 border border-neutral-800/40"
-                      >
-                        <div className="flex items-center gap-3 w-32 shrink-0">
-                          <span className="text-neutral-500 font-bold">#{r.roundNumber}</span>
-                          <span className="flex items-center gap-1.5 text-neutral-300 truncate">
-                            <span
-                              className="w-2.5 h-2.5 rounded-full shrink-0"
-                              style={{ backgroundColor: r.targetColor.hex }}
-                            />
-                            {r.targetColor.name}
-                          </span>
-                        </div>
-
-                        {/* Visual Bar representation */}
-                        <div className="flex-1 mx-4 hidden sm:block">
-                          <div className="w-full bg-neutral-900 rounded-full h-2 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full transition-all duration-500 ${
-                                isBest ? "bg-amber-400" : "bg-emerald-500"
-                              }`}
-                              style={{ width: `${barWidth}%` }}
-                            />
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          {isBest && (
-                            <span className="text-[10px] uppercase font-bold text-amber-400 px-1.5 py-0.5 rounded bg-amber-400/10 border border-amber-400/20">
-                              Best
-                            </span>
-                          )}
-                          <span className="font-bold text-neutral-200">{r.reactionMs}ms</span>
-                        </div>
+                    <span className="readout text-sm text-muted-foreground w-3">
+                      {r.roundNumber}
+                    </span>
+                    <span
+                      className="w-3 h-3 shrink-0"
+                      style={{ backgroundColor: r.targetColor.hex }}
+                      aria-hidden="true"
+                    />
+                    <div className="flex-1 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4">
+                      <span className="type-ui sm:w-32">{r.targetColor.name}</span>
+                      <div className="sm:flex-1">
+                        <Meter value={r.reactionMs} max={summaryScale} />
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* Bottom Actions */}
-            <div className="mt-8 pt-4 border-t border-neutral-800/80 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="text-xs font-mono text-neutral-500">
-                {isSubmitting ? (
-                  <span className="inline-flex items-center gap-1 text-emerald-400">
-                    <RotateCw className="w-3.5 h-3.5 animate-spin" /> Recording score to Global Hall of Fame...
-                  </span>
-                ) : isScoreSaved ? (
-                  <span className="inline-flex items-center gap-1.5 text-emerald-400">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Verified &amp; recorded to Synapse platform.
-                  </span>
-                ) : !isAuthenticated ? (
-                  <span className="text-amber-400/90 font-medium">
-                    Guest attempt · Sign in above to save rank to global leaderboard.
-                  </span>
-                ) : (
-                  <span>Verified &amp; recorded to Synapse platform.</span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-3 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={handleStartGame}
-                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-neutral-900 hover:bg-neutral-850 border border-neutral-700/80 text-xs font-semibold text-neutral-200 hover:text-white transition-all cursor-pointer"
-                >
-                  <RotateCw className="w-3.5 h-3.5" />
-                  <span>Play Again</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onViewLeaderboard}
-                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white hover:bg-neutral-100 text-neutral-950 font-bold text-xs tracking-tight shadow-md hover:shadow-lg active:scale-95 transition-all cursor-pointer"
-                >
-                  <Trophy className="w-3.5 h-3.5 text-amber-500" />
-                  <span>View Leaderboard</span>
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </div>
+                    </div>
+                    <span className="w-20 text-right">
+                      <span className="readout text-base whitespace-nowrap">
+                        {r.reactionMs}
+                        <span className="unit">ms</span>
+                      </span>
+                      {isFastest && <span className="type-caption block">Fastest</span>}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          </MatchStage>
+        </TapGuard>
+      )}
     </div>
   );
+}
+
+function RoundReveal({ results }: { results: RoundResult[] }) {
+  const latest = results[results.length - 1];
+  const scale = scaleFor(latest.reactionMs);
+  const barScale = scaleFor(Math.max(...results.map((r) => r.reactionMs)));
+  const fastest = Math.min(...results.map((r) => r.reactionMs));
+  // 1: marker travels, 2: rating, 3: previous rounds
+  const { stage, skipped } = useSequence([150, 350, 500]);
+  const shown = (n: number) => `reveal ${stage >= n ? "in" : ""}`;
+
+  return (
+    <div className={`${SURFACE} bg-card ${skipped ? "seq-skip" : ""}`}>
+      {/* A measurement, so it is printed at once rather than counted */}
+      <p className="score-xl anim-land !origin-center">
+        {latest.reactionMs}
+        <span className="unit text-[max(13px,0.25em)]">ms</span>
+      </p>
+      <h2 className={`type-title mt-2 ${shown(2)}`}>{latest.rating}</h2>
+      <div className="w-full max-w-[480px] mt-6" aria-hidden="true">
+        <div className="relative h-4 bg-well rounded-sm">
+          <span
+            className="absolute -inset-y-1.5 w-2 -ml-1 bg-primary transition-[left] duration-500 ease-out"
+            style={{ left: `${stage >= 1 ? (latest.reactionMs / scale) * 100 : 0}%` }}
+          />
+        </div>
+        <div className="flex justify-between mt-2 value text-[13px] text-muted-foreground">
+          <span>0</span>
+          <span>{scale} ms</span>
+        </div>
+      </div>
+      <ol className={`mt-4 flex items-end gap-3 h-20 ${shown(3)}`} aria-label="Rounds so far">
+        {results.map((r, i) => (
+          <li key={r.roundNumber} className="flex flex-col items-center justify-end h-full gap-1">
+            <span
+              className={`w-8 rounded-sm ${r.reactionMs === fastest ? "bg-primary" : "bg-input"} ${i === results.length - 1 && stage >= 3 ? "bar-rise" : ""}`}
+              style={{ height: `${(r.reactionMs / barScale) * 44}px` }}
+            />
+            <span className="value text-[13px]">{r.reactionMs}</span>
+          </li>
+        ))}
+      </ol>
+      <p className={`type-caption ${shown(3)}`}>Fastest so far: {fastest} ms</p>
+    </div>
+  );
+}
+
+/**
+ * The surface reacts on touchstart, so the browser's own click lands on whatever
+ * replaced it. Drop clicks that arrive too soon after this content appeared.
+ */
+function TapGuard({ children }: { children: ReactNode }) {
+  const shownAt = useRef(0);
+  useEffect(() => {
+    shownAt.current = performance.now();
+  }, []);
+
+  const dropEarlyClick = (e: MouseEvent) => {
+    if (performance.now() - shownAt.current < TAP_GUARD_MS) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
+  return <div onClickCapture={dropEarlyClick}>{children}</div>;
 }
 
 export default HumanBenchmarkGame;

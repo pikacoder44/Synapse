@@ -11,7 +11,7 @@ export type Viewport = { width: number; height: number };
 export const VIEW_PADDING = 12;
 export const MIN_ZOOM_FRACTION = 0.2;
 export const MAX_ZOOM_MULTIPLIER = 4;
-export const MIN_TARGET_PX = 24;
+export const MIN_TARGET_PX = 4;
 
 export const FLOOR_BOTTOM_PADDING_PX = 32;
 export const FLOOR_LEFT_PADDING_PX = 5;
@@ -254,4 +254,36 @@ export function rectToScreen(rect: Rect, cam: Camera, vp: Viewport) {
     width: (rect.maxX - rect.minX) * cam.zoom,
     height: (rect.maxY - rect.minY) * cam.zoom,
   };
+}
+/** An object whose longer side is this small on screen is hard to read. Two limits, so it does not flicker. */
+export function needsLoupe(box: { width: number; height: number }, shown: boolean): boolean {
+  return Math.max(box.width, box.height) < (shown ? 48 : 40);
+}
+
+/**
+ * Result view: the objects stand side by side on one baseline at one scale, never over each other.
+ * Each gets a slot at least as wide as its label. Room is left on the right for the camera keys.
+ */
+export function layoutResult(sizes: Size[], vp: Viewport): { xs: number[]; camera: Camera } {
+  const [left, right, gap] = [14, 62, 8];
+  const room = Math.max(1, vp.width - left - right - gap * (sizes.length - 1));
+  const label = Math.min(72, room / sizes.length);
+  const tallest = Math.max(1e-9, ...sizes.map((s) => s.h));
+  const slots = (z: number) => sizes.map((s) => Math.max(label, s.w * z));
+  let lo = 0;
+  let hi = Math.max(20, vp.height - FLOOR_BOTTOM_PADDING_PX - Math.max(16, vp.height * 0.1)) / tallest;
+  for (let i = 0; i < 80; i++) {
+    const mid = (lo + hi) / 2;
+    if (slots(mid).reduce((a, b) => a + b, 0) <= room) lo = mid;
+    else hi = mid;
+  }
+  const zoom = Math.max(lo, 1e-9);
+  const widths = slots(zoom);
+  let px = left + Math.max(0, room - widths.reduce((a, b) => a + b, 0)) / 2;
+  const xs = widths.map((w) => {
+    const centre = (px + w / 2) / zoom;
+    px += w + gap;
+    return centre;
+  });
+  return { xs, camera: { cx: vp.width / 2 / zoom, cy: (vp.height / 2 - FLOOR_BOTTOM_PADDING_PX) / zoom, zoom } };
 }

@@ -68,12 +68,12 @@ export const TARGET_COLORS: TargetColor[] = [
     glow: "rgba(132, 204, 22, 0.4)",
   },
   {
-    id: "violet",
-    name: "Cyber Violet",
-    hex: "#8b5cf6",
-    oklch: "oklch(0.72 0.18 270)",
-    textColor: "#2e1065",
-    glow: "rgba(139, 92, 246, 0.4)",
+    id: "blue",
+    name: "Sky Blue",
+    hex: "#60a5fa",
+    oklch: "oklch(0.71 0.14 255)",
+    textColor: "#172554",
+    glow: "rgba(96, 165, 250, 0.4)",
   },
 ];
 
@@ -88,7 +88,7 @@ export function getReflexRating(ms: number): {
       rating: "Godlike Reflexes",
       emoji: "⚡",
       color: "text-amber-300",
-      description: "Esports pro tier! Top 1% of human visual reaction speeds.",
+      description: "Average under 190 ms. Extremely quick.",
     };
   }
   if (ms < 220) {
@@ -96,7 +96,7 @@ export function getReflexRating(ms: number): {
       rating: "Lightning Reflexes",
       emoji: "⚡",
       color: "text-emerald-400",
-      description: "Incredible response time! Faster than 90% of the population.",
+      description: "Average under 220 ms. Very quick.",
     };
   }
   if (ms < 260) {
@@ -104,7 +104,7 @@ export function getReflexRating(ms: number): {
       rating: "Great Reaction Speed",
       emoji: "🚀",
       color: "text-cyan-400",
-      description: "Sharp reflexes! Well above the global median average.",
+      description: "Average under 260 ms. Sharp.",
     };
   }
   if (ms < 320) {
@@ -112,7 +112,7 @@ export function getReflexRating(ms: number): {
       rating: "Solid Reaction Time",
       emoji: "👍",
       color: "text-blue-400",
-      description: "Standard human baseline reflex (median is ~273ms).",
+      description: "Average under 320 ms. Steady.",
     };
   }
   return {

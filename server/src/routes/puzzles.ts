@@ -1,9 +1,20 @@
 import { Router, Request, Response } from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import pool from '../db.js';
+import { rateLimit } from '../middleware/rateLimit.js';
 
 const router = Router();
+
+const generateLimit = rateLimit({ name: 'puzzles', max: 120, windowSeconds: 60 });
+
+/** Seeding rewrites the catalogue: it needs the operator's secret, and is absent without one. */
+function hasSeedSecret(req: Request): boolean {
+  const expected = Buffer.from(process.env.SEED_SECRET ?? '');
+  const given = Buffer.from(String(req.headers['x-seed-secret'] ?? ''));
+  return expected.length >= 16 && given.length === expected.length && crypto.timingSafeEqual(given, expected);
+}
 
 export interface PuzzleDto {
   id: string;
@@ -199,7 +210,7 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
  * GET /api/puzzles/session
  * Generate a 5-round puzzle session ensuring unique target items.
  */
-router.get('/session', async (req: Request, res: Response): Promise<void> => {
+router.get('/session', generateLimit, async (req: Request, res: Response): Promise<void> => {
   try {
     const count = Math.min(20, Math.max(1, parseInt(req.query.count as string, 10) || 5));
     const category = typeof req.query.category === 'string' ? req.query.category : undefined;
@@ -269,10 +280,10 @@ router.get('/session', async (req: Request, res: Response): Promise<void> => {
  * Retrieve the 5-round Daily Challenge for a specific date (or today).
  * Uses deterministic pseudo-random sequence if no explicit date rows exist.
  */
-router.get('/daily', async (req: Request, res: Response): Promise<void> => {
+router.get('/daily', generateLimit, async (req: Request, res: Response): Promise<void> => {
   try {
     const todayStr = new Date().toISOString().slice(0, 10);
-    const date = typeof req.query.date === 'string' ? req.query.date : todayStr;
+    const date = typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date) ? req.query.date : todayStr;
 
     // Check for explicit active_date puzzles in DB
     const explicitQuery = `
@@ -373,7 +384,11 @@ router.get('/daily', async (req: Request, res: Response): Promise<void> => {
  * POST /api/puzzles/seed
  * Seed the database with items from puzzles.json and puzzleSets.json.
  */
-router.post('/seed', async (_req: Request, res: Response): Promise<void> => {
+router.post('/seed', rateLimit({ name: 'seed', max: 5, windowSeconds: 3600 }), async (req: Request, res: Response): Promise<void> => {
+  if (!hasSeedSecret(req)) {
+    res.status(404).json({ error: 'Route not found.' });
+    return;
+  }
   try {
     const candidateItemPaths = [
       path.resolve(process.cwd(), 'src/data/puzzles.json'),

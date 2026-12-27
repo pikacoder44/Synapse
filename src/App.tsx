@@ -1,32 +1,21 @@
-import { useState, useEffect } from "react";
+import { LoadError } from "@/components/common/LoadError";
+import { prefersReducedMotion, useReducedMotion } from "@/motion/reducedMotion";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
+import { Shape } from "@/components/common/Shape";
+import { PageSkeleton } from "@/components/common/Skeleton";
+import { RouteWipe } from "@/motion/RouteWipe";
 import { useAuth } from "@/context/AuthContext";
 import { AuthModal } from "@/components/auth/AuthModal";
-import { AuthPage } from "@/components/auth/AuthPage";
-import { HomePage } from "@/pages/HomePage";
-import { ScaleGuessPage } from "@/games/scale-guess/ScaleGuessPage";
 import { ScaleGuessLeaderboardPage } from "@/games/scale-guess/ScaleGuessLeaderboardPage";
-import { NotColorBlindPage } from "@/games/not-color-blind/NotColorBlindPage";
 import { NotColorBlindLeaderboardPage } from "@/games/not-color-blind/NotColorBlindLeaderboardPage";
-import { HumanBenchmarkPage } from "@/games/human-benchmark/HumanBenchmarkPage";
 import { HumanBenchmarkLeaderboardPage } from "@/games/human-benchmark/HumanBenchmarkLeaderboardPage";
-import { ProfilePage } from "@/pages/ProfilePage";
+import { HomePage } from "@/pages/HomePage";
+import { AppHeader } from "@/components/layout/AppHeader";
 import { Footer } from "@/components/layout/Footer";
-import { PublicProfilePage } from "@/pages/PublicProfilePage";
-import { SmoothScrollProvider } from "@/components/providers/SmoothScrollProvider";
-import { AnimatePresence } from "motion/react";
+import { SmoothScroll } from "@/components/providers/SmoothScrollProvider";
+import { MotionConfig } from "motion/react";
 import { PageWrapper } from "@/components/layout/PageWrapper";
-import {
-  LogIn,
-  UserPlus,
-  LogOut,
-  Brain,
-  Settings,
-  Trophy,
-  Search,
-  Gamepad2,
-  BarChart2,
-  X,
-} from "lucide-react";
+import type { ScaleCategoryId } from "@/data/scaleCategories";
 
 export type AppRoute =
   | "home"
@@ -42,13 +31,55 @@ export type AppRoute =
   | "leaderboard"
   | "publicProfile";
 
+const AuthPage = lazy(() => import("@/components/auth/AuthPage").then((m) => ({ default: m.AuthPage })));
+const ScaleGuessPage = lazy(() => import("@/games/scale-guess/ScaleGuessPage").then((m) => ({ default: m.ScaleGuessPage })));
+const NotColorBlindPage = lazy(() => import("@/games/not-color-blind/NotColorBlindPage").then((m) => ({ default: m.NotColorBlindPage })));
+const HumanBenchmarkPage = lazy(() => import("@/games/human-benchmark/HumanBenchmarkPage").then((m) => ({ default: m.HumanBenchmarkPage })));
+const ProfilePage = lazy(() => import("@/pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
+const PublicProfilePage = lazy(() => import("@/pages/PublicProfilePage").then((m) => ({ default: m.PublicProfilePage })));
+const HOME_TITLE = document.title;
+const ROUTE_TITLES: Partial<Record<AppRoute, string>> = {
+  scaleGuess: "ScaleGuess",
+  scaleGuessLeaderboard: "ScaleGuess leaderboard",
+  notColorBlind: "Not Color Blind",
+  notColorBlindLeaderboard: "Not Color Blind leaderboard",
+  humanBenchmark: "Human Benchmark",
+  humanBenchmarkLeaderboard: "Human Benchmark leaderboard",
+  login: "Sign in",
+  register: "Create account",
+  profile: "Profile",
+  publicProfile: "Player profile",
+};
+
 interface RouteState {
   route: AppRoute;
   identifier?: string;
+  category?: ScaleCategoryId;
 }
 
-function getRouteInfoFromPath(pathname: string): RouteState {
+/** The full-page auth form; wide screens stand three things on the floor beside it. */
+function AuthScreen({ mode, onDone }: { mode: "login" | "register"; onDone: () => void }) {
+  return (
+    <main className="flex-1 w-full max-w-[1040px] mx-auto px-4 sm:px-6 lg:px-8 py-10 grid lg:grid-cols-[minmax(0,1fr)_420px] gap-12 items-stretch">
+      <div className="relative overflow-hidden hidden lg:flex items-end justify-center gap-8 min-h-[520px] pb-16" aria-hidden="true">
+        <div className="floor" />
+        <Shape id="giraffe" className="relative w-44 h-96 text-tangerine anim-drop" />
+        <Shape id="human" className="relative w-20 h-44 text-foreground anim-drop [animation-delay:90ms]" />
+        <Shape id="rabbit" className="relative w-24 h-24 text-lime anim-drop [animation-delay:180ms]" />
+      </div>
+      <div className="slab notch self-start w-full min-w-0 max-w-[452px] mx-auto p-4 sm:p-6">
+        <AuthPage key={mode} initialMode={mode} onSuccess={onDone} onClose={onDone} />
+      </div>
+    </main>
+  );
+}
+
+function getRouteInfoFromPath(pathname: string, search = window.location.search): RouteState {
   const path = pathname.toLowerCase().replace(/\/+$/, "");
+  const searchParams = new URLSearchParams(search);
+  const cat = searchParams.get("category") as ScaleCategoryId | null;
+  const category = cat || undefined;
+
   if (
     path === "/games/scale-guess/leaderboard" ||
     path === "/scaleguess/leaderboard" ||
@@ -57,7 +88,7 @@ function getRouteInfoFromPath(pathname: string): RouteState {
     return { route: "scaleGuessLeaderboard" };
   }
   if (path === "/games/scale-guess" || path === "/scaleguess") {
-    return { route: "scaleGuess" };
+    return { route: "scaleGuess", category };
   }
   if (
     path === "/games/not-color-blind/leaderboard" ||
@@ -89,18 +120,36 @@ function getRouteInfoFromPath(pathname: string): RouteState {
 }
 
 export function App() {
-  const { user, isAuthenticated, openLogin, openRegister, logout } = useAuth();
+  const { openLogin, openRegister } = useAuth();
 
   const [routeState, setRouteState] = useState<RouteState>(() =>
     getRouteInfoFromPath(window.location.pathname),
   );
   const [searchQuery, setSearchQuery] = useState("");
 
+  // The wipe plays for in-app navigation only, never for back and forward
+  const [wipe, setWipe] = useState<{ id: number; game?: string } | null>(null);
+  const pendingRoute = useRef(0);
+  const show = (next: RouteState) => {
+    clearTimeout(pendingRoute.current);
+    // Typing in the header search moves home at once: a delayed switch would let the old page take focus back
+    const typing = (document.activeElement as HTMLInputElement | null)?.type === "search";
+    if (next.route === routeState.route || typing || prefersReducedMotion()) {
+      setRouteState(next);
+      return;
+    }
+    const game = next.route.startsWith("scaleGuess") ? "scale-guess" : next.route.startsWith("notColorBlind") ? "not-color-blind" : next.route.startsWith("humanBenchmark") ? "human-benchmark" : undefined;
+    setWipe((w) => ({ id: (w?.id ?? 0) + 1, game }));
+    pendingRoute.current = window.setTimeout(() => setRouteState(next), 180);
+  };
+
   const currentRoute = routeState.route;
+  const reduced = useReducedMotion();
   const publicProfileIdentifier = routeState.identifier;
 
   useEffect(() => {
     function handleLocation() {
+      clearTimeout(pendingRoute.current);
       setRouteState(getRouteInfoFromPath(window.location.pathname));
     }
 
@@ -108,10 +157,14 @@ export function App() {
     return () => window.removeEventListener("popstate", handleLocation);
   }, []);
 
-  const navigateTo = (route: AppRoute, param?: string | number) => {
+  const navigateTo = (
+    route: AppRoute,
+    param?: string | number,
+    category?: ScaleCategoryId,
+  ) => {
     if (route === "publicProfile" && param !== undefined) {
       const id = String(param);
-      setRouteState({ route: "publicProfile", identifier: id });
+      show({ route: "publicProfile", identifier: id });
       const targetPath = /^\d+$/.test(id) ? `/profile/${id}` : `/user/${encodeURIComponent(id)}`;
       if (window.location.pathname !== targetPath) {
         history.pushState(null, "", targetPath);
@@ -120,13 +173,15 @@ export function App() {
     }
 
     const canonicalRoute = route === "leaderboard" ? "scaleGuessLeaderboard" : route;
-    setRouteState({ route: canonicalRoute });
+    show({ route: canonicalRoute, category });
 
     const targetPath =
       canonicalRoute === "home"
         ? "/"
         : canonicalRoute === "scaleGuess"
-        ? "/games/scale-guess"
+        ? category
+          ? `/games/scale-guess?category=${category}`
+          : "/games/scale-guess"
         : canonicalRoute === "scaleGuessLeaderboard"
         ? "/games/scale-guess/leaderboard"
         : canonicalRoute === "notColorBlind"
@@ -139,246 +194,64 @@ export function App() {
         ? "/games/human-benchmark/leaderboard"
         : `/${canonicalRoute}`;
 
-    if (window.location.pathname !== targetPath) {
+    if (`${window.location.pathname}${window.location.search}` !== targetPath) {
       history.pushState(null, "", targetPath);
     }
   };
 
-  const navigateToProfile = () => navigateTo("profile");
+  // Auth opens in place over a game or leaderboard, so a finished match is not lost
+  const opensAuthInPlace =
+    currentRoute === "scaleGuess" ||
+    currentRoute === "notColorBlind" ||
+    currentRoute === "humanBenchmark" ||
+    currentRoute === "scaleGuessLeaderboard" ||
+    currentRoute === "notColorBlindLeaderboard" ||
+    currentRoute === "humanBenchmarkLeaderboard" ||
+    currentRoute === "leaderboard";
+
+  const pageKey =
+    currentRoute === "publicProfile"
+      ? `publicProfile-${publicProfileIdentifier || 1}`
+      : currentRoute;
+
+  const lastLeaderboardRef = useRef<AppRoute>("scaleGuessLeaderboard");
+  useEffect(() => {
+    const title = ROUTE_TITLES[currentRoute];
+    document.title = title ? `${title} · Synapse` : HOME_TITLE;
+    if (currentRoute.endsWith("Leaderboard")) lastLeaderboardRef.current = currentRoute;
+  }, [currentRoute]);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pageKey]);
 
   return (
-    <SmoothScrollProvider>
-      <div className="min-h-screen bg-neutral-950 text-neutral-100 flex flex-col selection:bg-neutral-800">
-      {/* ── Top Header (shown on subpages; hidden on homepage for cinematic 1:1 launcher layout) ── */}
-      {currentRoute !== "home" && (
-        <header className="border-b border-neutral-800/80 bg-neutral-950/90 backdrop-blur-xl px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between sticky top-0 z-30 gap-4">
-        {/* Left: Synapse Logo + Nav Items ("Store / Arcade", "Leaderboards", "My Stats") */}
-        <div className="flex items-center gap-4 sm:gap-6 shrink-0">
-          <button
-            type="button"
-            onClick={() => navigateTo("home")}
-            className="flex items-center gap-2.5 hover:opacity-95 active:scale-95 transition-all duration-100 will-change-transform transform-gpu cursor-pointer group"
-            aria-label="Synapse Arcade Store"
-          >
-            <div className="w-8 h-8 rounded-xl bg-linear-to-tr from-neutral-900 to-neutral-800 border border-neutral-700/80 flex items-center justify-center text-amber-400 group-hover:text-amber-300 transition-colors shadow-sm">
-              <Brain className="w-4 h-4" />
-            </div>
-            <div className="flex flex-col text-left">
-              <span className="text-sm sm:text-base font-extrabold tracking-tight text-white font-sans leading-none">
-                Synapse<span className="text-amber-400">.</span>
-              </span>
-              <span className="text-[9px] font-mono uppercase tracking-widest text-neutral-400 font-semibold leading-none mt-0.5 hidden xs:block">
-                ARCADE
-              </span>
-            </div>
-          </button>
+    <MotionConfig reducedMotion={reduced ? "always" : "never"}>
+      <SmoothScroll enabled={currentRoute === "home" || currentRoute === "profile" || currentRoute === "publicProfile" || currentRoute.toLowerCase().endsWith("leaderboard")} />
+      {wipe && <RouteWipe key={wipe.id} game={wipe.game} />}
+      <div className="min-h-svh flex flex-col">
+        <AppHeader
+          currentRoute={currentRoute}
+          onNavigate={navigateTo}
+          onSignIn={() => (opensAuthInPlace ? openLogin() : navigateTo("login"))}
+          onRegister={() => (opensAuthInPlace ? openRegister() : navigateTo("register"))}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+        />
 
-          {/* Store Navigation Items */}
-          <nav className="flex items-center gap-1 sm:gap-2">
-            <button
-              type="button"
-              onClick={() => navigateTo("home")}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-medium text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900 active:scale-95 transition-all duration-100 will-change-transform transform-gpu cursor-pointer"
-            >
-              <Gamepad2 className="w-3.5 h-3.5" />
-              <span>Store / Arcade</span>
-            </button>
-
-            <button
-              type="button"
-              id="open-leaderboard-btn"
-              onClick={() => navigateTo("scaleGuessLeaderboard")}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-medium active:scale-95 transition-all duration-100 will-change-transform transform-gpu cursor-pointer ${
-                currentRoute === "scaleGuessLeaderboard" ||
-                currentRoute === "notColorBlindLeaderboard" ||
-                currentRoute === "humanBenchmarkLeaderboard" ||
-                currentRoute === "leaderboard"
-                  ? "bg-neutral-850 text-white font-semibold shadow-inner border border-neutral-700/80"
-                  : "text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900"
-              }`}
-            >
-              <Trophy className="w-3.5 h-3.5 text-amber-400" />
-              <span className="hidden sm:inline">Leaderboards</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (isAuthenticated) {
-                  navigateTo("profile");
-                } else {
-                  openLogin();
-                }
-              }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-medium active:scale-95 transition-all duration-100 will-change-transform transform-gpu cursor-pointer ${
-                currentRoute === "profile"
-                  ? "bg-neutral-850 text-white font-semibold shadow-inner border border-neutral-700/80"
-                  : "text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900"
-              }`}
-            >
-              <BarChart2 className="w-3.5 h-3.5 text-cyan-400" />
-              <span className="hidden sm:inline">My Stats</span>
-            </button>
-          </nav>
-        </div>
-
-        {/* Right: Search Bar, Auth Buttons, Profile Badge */}
-        <div className="flex items-center gap-2.5 sm:gap-3">
-          {/* Search bar input (Steam/Epic style) */}
-          <div className="relative flex items-center">
-            <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Search games..."
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                navigateTo("home");
-              }}
-              className="w-28 xs:w-36 sm:w-48 lg:w-56 pl-8 pr-7 py-1.5 rounded-lg bg-neutral-900/90 border border-neutral-800 hover:border-neutral-700 focus:border-neutral-500 focus:outline-none text-xs text-neutral-100 placeholder:text-neutral-500 transition-all font-mono"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                className="absolute right-2 text-neutral-500 hover:text-neutral-300 cursor-pointer"
-                aria-label="Clear search"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
-          </div>
-
-          {/* Auth / Profile Actions */}
-          {isAuthenticated && user ? (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={navigateToProfile}
-                title="Open Profile Settings"
-                className="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg bg-neutral-900/80 hover:bg-neutral-850 border border-neutral-800/80 hover:border-neutral-700 text-xs font-medium text-neutral-200 hover:text-white transition-all cursor-pointer group"
-              >
-                {user.avatarUrl || user.profilePicture ? (
-                  <img
-                    src={user.avatarUrl || user.profilePicture}
-                    alt={user.username}
-                    referrerPolicy="no-referrer"
-                    className="w-5 h-5 rounded-full object-cover ring-1 ring-neutral-700 shrink-0"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLElement).style.display = "none";
-                      const fallback = e.currentTarget.nextElementSibling as HTMLElement;
-                      if (fallback) fallback.style.display = "flex";
-                    }}
-                  />
-                ) : null}
-                <div
-                  className="w-5 h-5 rounded-full bg-neutral-800 text-neutral-300 items-center justify-center font-bold text-[9px] ring-1 ring-neutral-700 shrink-0"
-                  style={{ display: user.avatarUrl || user.profilePicture ? "none" : "flex" }}
-                >
-                  {user.username.charAt(0).toUpperCase()}
-                </div>
-                <span className="font-mono text-neutral-200 max-w-24 sm:max-w-32 truncate group-hover:text-white transition-colors text-xs">
-                  {user.name ? user.name : `@${user.username}`}
-                </span>
-                <Settings className="w-3.5 h-3.5 text-neutral-500 group-hover:text-neutral-300 transition-colors shrink-0 hidden sm:block" />
-              </button>
-              <button
-                type="button"
-                onClick={logout}
-                title="Sign Out"
-                className="p-1.5 rounded-lg text-neutral-500 hover:text-red-400 hover:bg-red-950/30 transition-colors cursor-pointer"
-                aria-label="Sign out"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (
-                    currentRoute === "scaleGuess" ||
-                    currentRoute === "notColorBlind" ||
-                    currentRoute === "humanBenchmark" ||
-                    currentRoute === "scaleGuessLeaderboard" ||
-                    currentRoute === "notColorBlindLeaderboard" ||
-                    currentRoute === "humanBenchmarkLeaderboard" ||
-                    currentRoute === "leaderboard"
-                  ) {
-                    openLogin();
-                  } else {
-                    navigateTo("login");
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-mono font-medium px-2.5 sm:px-3 py-1.5 rounded-lg bg-neutral-900/80 hover:bg-neutral-850 border border-neutral-800 hover:border-neutral-700 text-neutral-300 hover:text-white active:scale-95 transition-all duration-100 will-change-transform transform-gpu cursor-pointer"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                <span>Sign In</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (
-                    currentRoute === "scaleGuess" ||
-                    currentRoute === "notColorBlind" ||
-                    currentRoute === "humanBenchmark" ||
-                    currentRoute === "scaleGuessLeaderboard" ||
-                    currentRoute === "notColorBlindLeaderboard" ||
-                    currentRoute === "humanBenchmarkLeaderboard" ||
-                    currentRoute === "leaderboard"
-                  ) {
-                    openRegister();
-                  } else {
-                    navigateTo("register");
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-2.5 sm:px-3 py-1.5 rounded-lg bg-white text-neutral-950 hover:bg-neutral-100 active:scale-95 transition-all duration-100 will-change-transform transform-gpu cursor-pointer shadow-sm"
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>Register</span>
-              </button>
-            </div>
-          )}
-        </div>
-      </header>
-      )}
-
-      {/* ── Main View Router ── */}
-      <AnimatePresence mode="wait">
-        <PageWrapper
-          key={
-            currentRoute === "publicProfile"
-              ? `publicProfile-${publicProfileIdentifier || 1}`
-              : currentRoute
-          }
-        >
-          {currentRoute === "login" ? (
-            <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 flex items-center justify-center">
-              <AuthPage
-                initialMode="login"
-                onSuccess={() => navigateTo("home")}
-                onClose={() => navigateTo("home")}
-              />
-            </main>
-          ) : currentRoute === "register" ? (
-            <main className="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 flex items-center justify-center">
-              <AuthPage
-                initialMode="register"
-                onSuccess={() => navigateTo("home")}
-                onClose={() => navigateTo("home")}
-              />
-            </main>
+        <PageWrapper key={pageKey}>
+          <LoadError>
+          <Suspense fallback={<PageSkeleton />}>
+          {currentRoute === "login" || currentRoute === "register" ? (
+            <AuthScreen mode={currentRoute} onDone={() => navigateTo("home")} />
           ) : currentRoute === "profile" ? (
             <ProfilePage
               onBack={() => navigateTo("home")}
-              onOpenLogin={() => {
-                openLogin();
-                navigateTo("home");
-              }}
+              onOpenLogin={openLogin}
             />
           ) : currentRoute === "scaleGuess" ? (
             <ScaleGuessPage
+              initialCategory={routeState.category}
               onBackToHome={() => navigateTo("home")}
               onNavigateLeaderboard={() => navigateTo("scaleGuessLeaderboard")}
             />
@@ -415,22 +288,24 @@ export function App() {
             <PublicProfilePage
               key={String(publicProfileIdentifier || 1)}
               identifier={publicProfileIdentifier || 1}
-              onBackToLeaderboard={() => navigateTo("scaleGuessLeaderboard")}
+              onBackToLeaderboard={() => navigateTo(lastLeaderboardRef.current)}
               onNavigateToSelfSettings={() => navigateTo("profile")}
             />
           ) : (
-            <HomePage onNavigate={navigateTo} searchQuery={searchQuery} />
+            <HomePage
+              onNavigate={navigateTo}
+              searchQuery={searchQuery}
+              onClearSearch={() => setSearchQuery("")}
+            />
           )}
+          </Suspense>
+          </LoadError>
         </PageWrapper>
-      </AnimatePresence>
 
-      {/* ── Global Glassmorphic Footer ── */}
-      <Footer isHomePage={currentRoute === "home"} onNavigate={navigateTo} />
-
-      {/* ── In-App Auth Modal ── */}
-      <AuthModal />
-    </div>
-  </SmoothScrollProvider>
+        <Footer />
+        <AuthModal />
+      </div>
+    </MotionConfig>
   );
 }
 

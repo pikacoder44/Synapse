@@ -1,11 +1,4 @@
-import jwt from "jsonwebtoken";
-import dotenv from "dotenv";
-import path from "node:path";
-
-dotenv.config();
-dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
-dotenv.config({ path: path.resolve(__dirname, "../../../../.env.local") });
-dotenv.config({ path: path.resolve(__dirname, "../../../../.env") });
+import pool from "../../db.js";
 
 export interface UserRow {
   id: number;
@@ -22,20 +15,6 @@ export interface UserRow {
   locale?: string | null;
   created_at: string;
   updated_at?: string;
-}
-
-export const JWT_FALLBACK_SECRET =
-  "scaleguess-jwt-development-secret-key-change-in-production";
-
-export function getJwtSecret(): string {
-  return process.env.JWT_SECRET || JWT_FALLBACK_SECRET;
-}
-
-export function signToken(userId: number, username: string): string {
-  const secret = getJwtSecret();
-  const expiresIn = (process.env.JWT_EXPIRES_IN ??
-    "7d") as jwt.SignOptions["expiresIn"];
-  return jwt.sign({ userId, username }, secret, { expiresIn });
 }
 
 export function publicUser(user: UserRow) {
@@ -62,4 +41,19 @@ export function sanitizeUsername(raw: string): string {
     .replace(/^_+|_+$/g, "")
     .slice(0, 20);
   return clean || "Player";
+}
+
+export const isHttpUrl = (value: string) => value.length <= 2048 && /^https?:\/\//i.test(value);
+
+/** Google and GitHub sign-ins only join an existing account whose address was proved. */
+export const LINK_REFUSED = "An account with this email already exists. Sign in with your password.";
+
+/**
+ * The address a provider sign-in may add to the account: only when the account has none and no
+ * other account holds it. A stored address is never replaced.
+ */
+export async function emailToAdd(user: { email: string | null }, offered: string | null): Promise<string | null> {
+  if (user.email || !offered) return null;
+  const { rows } = await pool.query('SELECT id FROM users WHERE email IS NOT NULL AND LOWER(email) = LOWER($1)', [offered]);
+  return rows.length ? null : offered;
 }

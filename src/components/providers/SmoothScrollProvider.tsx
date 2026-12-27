@@ -1,32 +1,15 @@
-import React, { useEffect } from "react";
-import Lenis from "lenis";
+import { useState } from "react";
+import { ReactLenis } from "lenis/react";
+import { useReducedMotion } from "@/motion/reducedMotion";
 
-export function SmoothScrollProvider({ children }: { children: React.ReactNode }) {
-  useEffect(() => {
-    const lenis = new Lenis({
-      duration: 1.2,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)), // Exponential ease-out
-      orientation: "vertical",
-      gestureOrientation: "vertical",
-      smoothWheel: true,
-      wheelMultiplier: 1,
-      touchMultiplier: 2,
-    });
-
-    let rafId: number;
-
-    function raf(time: number) {
-      lenis.raf(time);
-      rafId = requestAnimationFrame(raf);
-    }
-
-    rafId = requestAnimationFrame(raf);
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      lenis.destroy();
-    };
-  }, []);
-
-  return <>{children}</>;
+/**
+ * Lenis smoothing for the browsing routes only. It scrolls the real window, so fixed
+ * elements and useScroll keep working. Off for touch and reduced motion; dialogs and
+ * nested scrollers carry data-lenis-prevent.
+ */
+export function SmoothScroll({ enabled }: { enabled: boolean }) {
+  const reduced = useReducedMotion();
+  const [fine] = useState(() => window.matchMedia("(pointer: fine)").matches);
+  if (!enabled || !fine || reduced) return null;
+  return <ReactLenis root options={{ autoRaf: true, lerp: 0.1, wheelMultiplier: 1, syncTouch: false, anchors: true }} />;
 }

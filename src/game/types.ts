@@ -9,6 +9,7 @@ export type Silhouette = {
   viewBox: { x: number; y: number; width: number; height: number };
   Shape?: ComponentType;
   svgUrl?: string;
+  svgPath?: string;
 };
 
 export type GameObject = {
@@ -23,6 +24,7 @@ export type GameObject = {
   description?: string;
   category?: ItemCategory;
   svgUrl?: string;
+  svgPath?: string;
   source?: string;
 };
 
