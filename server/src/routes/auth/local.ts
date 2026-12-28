@@ -4,7 +4,7 @@ import pool from "../../db.js";
 import { UserRow, publicUser, isHttpUrl } from "./utils.js";
 import { endSessionCookie, readDevice, rememberDevice, revokeToken, startSession } from "../../session.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
-import { accountKey, clientKey } from "../../limitKeys.js";
+import { accountKey, clientKey, networkKey } from "../../limitKeys.js";
 import { passwordProblem } from "../../validate.js";
 import { describeDbError } from "../../logSafe.js";
 import { isAvatarStorageUrl } from "../../avatarStorage.js";
@@ -24,6 +24,10 @@ const loginLimits = [
 // up, so a browser that has signed in to the account before is counted on its own instead
 const strangerLimit = rateLimit({ name: "login-account", max: 30, windowSeconds: 900, key: loginName, failClosed: true });
 const deviceLimit = rateLimit({ name: "login-device", max: 10, windowSeconds: 900, key: (req) => readDevice(req)!.id, failClosed: true });
+// Strangers only, ahead of the shared allowance: one IPv6 allocation takes at most a third of an
+// account's, and cannot walk its /64s to try name after name
+const networkAccountLimit = rateLimit({ name: "login-net-account", max: 10, windowSeconds: 900, key: (req) => `${networkKey(req.ip)}:${loginName(req)}` });
+const networkLimit = rateLimit({ name: "login-net", max: 300, windowSeconds: 900, key: (req) => networkKey(req.ip) });
 
 async function findUser(identifier: string): Promise<UserRow | undefined> {
   const { rows } = await pool.query<UserRow>(
@@ -40,7 +44,8 @@ async function accountLimit(req: Request, res: Response, next: NextFunction) {
   const name: unknown = req.body?.username;
   const user = device && typeof name === "string" ? await findUser(name) : undefined;
   const known = !!user && user.id === device!.userId && (user.session_version ?? 0) === device!.version;
-  return (known ? deviceLimit : strangerLimit)(req, res, next);
+  if (known) return deviceLimit(req, res, next);
+  return networkAccountLimit(req, res, () => networkLimit(req, res, () => strangerLimit(req, res, next)));
 }
 // Compared against when there is no account, so both cases take the same time
 const NO_USER_HASH = bcrypt.hashSync("no-such-user", 12);
@@ -219,6 +224,11 @@ router.get("/me", async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
+    // A browser signed in before device cookies existed, or through Google or GitHub
+    const device = readDevice(req);
+    if (req.sessionToken && req.user.exp && (device?.userId !== user.id || device.version !== (user.session_version ?? 0))) {
+      rememberDevice(req, res, user, { token: req.sessionToken, exp: req.user.exp });
+    }
     res.status(200).json({ user: publicUser(user) });
   } catch (err: unknown) {
     console.error("Get /me error:", describeDbError(err));

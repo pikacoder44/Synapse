@@ -76,7 +76,8 @@ function readCookie(req: Request, wanted: string): string | null {
 export const readCookieToken = (req: Request) => readCookie(req, SESSION_COOKIE);
 
 /*
- * A browser that has proved this account's password (or recovery key) before. It signs nobody in: it
+ * A browser that has proved this account's password (or recovery key) before, or holds a live session
+ * of it (then only until that session would end). It signs nobody in: it
  * only lets sign-in count that browser's attempts apart from strangers', who can use up the account's
  * shared allowance. Survives sign-out, ends when the password changes.
  */
@@ -84,10 +85,16 @@ const DEVICE_COOKIE = 'synapse_device';
 const DEVICE_SECONDS = 180 * 86400;
 const deviceMac = (body: string) => crypto.createHmac('sha256', derivedKey('synapse-device-v1')).update(body).digest('base64url');
 
-export function rememberDevice(req: Request, res: Response, user: { id: number; session_version?: number | null }): void {
-  const expires = Math.floor(Date.now() / 1000) + DEVICE_SECONDS;
-  const body = `${user.id}.${user.session_version ?? 0}.${crypto.randomBytes(16).toString('base64url')}.${expires}`;
-  res.cookie(DEVICE_COOKIE, `${body}.${deviceMac(body)}`, { ...cookieOptions(req), path: '/api/auth', maxAge: DEVICE_SECONDS * 1000 });
+/**
+ * With `from`, the same session always gets the same device id, and so one allowance, ending with the
+ * session: a stolen one cannot mint new ones or turn into a longer-lived credential.
+ */
+export function rememberDevice(req: Request, res: Response, user: { id: number; session_version?: number | null }, from?: { token: string; exp: number }): void {
+  const now = Math.floor(Date.now() / 1000);
+  const expires = from ? Math.min(from.exp, now + DEVICE_SECONDS) : now + DEVICE_SECONDS;
+  const id = from ? deviceMac(from.token).slice(0, 22) : crypto.randomBytes(16).toString('base64url');
+  const body = `${user.id}.${user.session_version ?? 0}.${id}.${expires}`;
+  res.cookie(DEVICE_COOKIE, `${body}.${deviceMac(body)}`, { ...cookieOptions(req), path: '/api/auth', maxAge: (expires - now) * 1000 });
 }
 
 /** null unless this server issued it and it has not expired. */
