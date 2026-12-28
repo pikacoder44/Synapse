@@ -47,6 +47,8 @@ test.before(async () => {
   fake = await startFakeRedis(4144);
   dbm = await import('../src/db');
   await dbm.initDb();
+  // The boards show a top 10 or 100: scores left by earlier runs would push this run's players off
+  if (db && /[/_-]test($|[_-])/.test(new URL(db).pathname)) await dbm.default.query('TRUNCATE game_results, not_color_blind_scores, human_benchmark_scores');
   const express = (await import('express')).default;
   const { optionalAuth } = await import('../src/middleware/auth');
   const { signToken } = await import('../src/session');
