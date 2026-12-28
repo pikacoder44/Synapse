@@ -3,7 +3,7 @@ import { Counter } from "@/motion/Counter";
 
 export interface Stat {
   label: string;
-  /** Falsy means the player has no result yet. */
+  /** Falsy means the player has no result yet; null shows a dash (not known or not shared). */
   value: number | null | undefined;
   unit?: string;
   note?: string;
@@ -29,7 +29,7 @@ export function StatRow({ stats }: { stats: Stat[] }) {
                 {s.unit && <span className="unit text-sm">{s.unit}</span>}
               </>
             ) : (
-              <span className="text-muted-foreground">{s.unit ? "–" : 0}</span>
+              <span className="text-muted-foreground">{s.unit || s.value === null ? "–" : 0}</span>
             )}
           </dd>
           {s.note && <dd className="type-caption mt-1">{s.note}</dd>}

@@ -4,6 +4,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { describeDbError } from './logSafe.js';
+import { connectionSecurity } from './dbTls.js';
+import { isProduction } from './config.js';
 
 dotenv.config();
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -724,14 +726,7 @@ if (isPlaceholderUrl) {
 } else {
   // Real Supabase PostgreSQL Connection Pool
   const pgPool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    // Set DATABASE_CA to the provider's root certificate to verify the server
-    ssl:
-      process.env.DATABASE_SSL === 'false'
-        ? false
-        : process.env.DATABASE_CA
-          ? { ca: process.env.DATABASE_CA }
-          : { rejectUnauthorized: false },
+    ...connectionSecurity(process.env, isProduction),
     // Each serverless instance has its own pool, so keep it small there
     max: Number(process.env.DB_POOL_MAX) || (process.env.VERCEL ? 3 : 10),
     query_timeout: 15_000,

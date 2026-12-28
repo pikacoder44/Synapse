@@ -81,6 +81,8 @@ router.get('/user/:id', async (req: Request, res: Response): Promise<void> => {
       }
     }
 
+    const visible = isHistoryPublic || req.user?.userId === player.id;
+
     let recentScores: Array<{
       id: number;
       mode: string;
@@ -89,7 +91,7 @@ router.get('/user/:id', async (req: Request, res: Response): Promise<void> => {
       completed_at: string;
     }> = [];
 
-    if (isHistoryPublic || req.user?.userId === player.id) {
+    if (visible) {
       const { rows: scoreRows } = await pool.query<{
         id: number;
         mode: string;
@@ -117,9 +119,10 @@ router.get('/user/:id', async (req: Request, res: Response): Promise<void> => {
         is_history_public: isHistoryPublic,
       },
       stats: {
-        gamesPlayed: stats.games_played,
+        // Counts and averages describe the history; the best score and rank are on the leaderboard anyway
+        gamesPlayed: visible ? stats.games_played : null,
         bestScore: stats.best_score,
-        averageScore: stats.average_score,
+        averageScore: visible ? stats.average_score : null,
         rank: playerRank,
       },
       recentScores,
