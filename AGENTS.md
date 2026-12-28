@@ -36,10 +36,11 @@ Each game in Synapse is structured to be modular and self-contained:
   - **Smooth scroll:** `lenis` (`lenis/react`), browsing routes only.
   - **Fonts:** Anybody (display) and Geist (UI), self-hosted in `public/fonts/` with their OFL files.
   - **Icons:** Lucide React (`lucide-react`).
-  - **Auth & Storage Client:** `@supabase/supabase-js` (avatar storage & Supabase sync) and `@react-oauth/google`.
+  - **Auth Client:** `@react-oauth/google`. The browser never talks to Supabase.
 - **Backend:**
   - **Framework:** Express 5 (`express`) on Node.js.
   - **Language & Runtime:** TypeScript (`tsx` for dev watch mode, `tsc` for production build).
+  - **Shared counters and cache:** `@upstash/redis`, optional.
   - **Database:** PostgreSQL (`pg` `Pool`) with automatic in-memory SQL mock fallback when `DATABASE_URL` is unconfigured.
   - **Auth & Security:** `bcryptjs` (password hashing with 12 salt rounds), `jsonwebtoken` (JWT in an HttpOnly cookie), `google-auth-library` (Google ID token validation), `cors`.
 - **Tooling:**
@@ -119,6 +120,7 @@ The persistence layer operates in **dual-mode**:
 - **`users`:** Identity records containing `username`, `name`, `email`, `password` (bcrypt hash, nullable for OAuth), `google_id`, `github_id`, `avatar_url` (TEXT for arbitrary URLs or base64 data), `email_verified`, `is_history_public`, and timestamps. Case-insensitive unique indexes on `LOWER(username)` and `LOWER(email)`.
 - **`game_results`:** ScaleGuess historical game records storing `user_id` (foreign key to `users(id)`), `mode` (`daily` vs `practice`), `date` (`YYYY-MM-DD`), `total_score` (0–500), `average_error` (percentage error), `elapsed_ms` (time taken in milliseconds), `rounds` (JSONB round breakdowns), and `completed_at`.
 - **`not_color_blind_scores`:** Not Color Blind records (`score` 0-500, `target_hsb`, `predicted_hsb`, `time_taken_seconds`).
+- **`users.session_version` and `users.recovery_key_hash`:** a token is valid only while its `ver` claim (absent = 0) matches the version; a password change or reset raises it. The recovery key is stored as SHA-256 and works once.
 - **`app_user_id` and `submission_id`:** Not Color Blind rows belong to `app_user_id` (the old `user_id UUID` column is unused but kept). All three score tables have `submission_id`, unique per player, so a resent match is stored once.
 - **`revoked_sessions`, `rate_limits`:** signed-out token hashes and fixed-window request counts, shared by every server instance.
 - **Initialization** (`initDb`, `server/src/ready.ts`): retried with capped backoff until it succeeds; other routes answer 503 meanwhile. One transaction behind an advisory lock. New DDL must be additive and go through `run()` (skips `CREATE TABLE`, `ADD COLUMN`, `CREATE INDEX` already applied) or be guarded by a catalog check. Never serve in-memory data when `DATABASE_URL` is set.
@@ -147,10 +149,13 @@ The leaderboard system ranks player performances across game modes with strict d
 | Endpoint | Method | Description | Auth Required |
 | :--- | :--- | :--- | :--- |
 | `/api/health` | GET | `connected`, `initialized` and latency; 503 unless both are true. No error text | No |
-| `/api/auth/register` | POST | Register with username, password, and optional email | No |
+| `/api/auth/register` | POST | Register with username and password (an email is ignored) | No |
 | `/api/auth/login` | POST | Login with username/email and password; sets the session cookie | No |
 | `/api/auth/google` | POST | Google ID token, or access token issued to this client | No |
 | `/api/auth/github` | POST | Exchange a GitHub OAuth code | No |
+| `/api/auth/password` | POST | Change password (current password required); ends other sessions and drops the recovery key | Required |
+| `/api/auth/password/recovery-key` | POST | Create the one recovery key (current password required), shown once | Required |
+| `/api/auth/password/reset` | POST | `username`, `recoveryKey`, `newPassword` | No |
 | `/api/auth/logout` | POST | Revoke the session and clear the cookie | No |
 | `/api/auth/session` | POST | Trade a Bearer token stored by an older client for the cookie | Bearer |
 | `/api/auth/me` | GET | Fetch the signed-in user | Required |
@@ -355,8 +360,12 @@ Keep instructions, labels and status messages short, confident and direct. No ex
 - **Production** (`NODE_ENV=production` or Vercel) refuses to start without `JWT_SECRET` and `DATABASE_URL`.
 - **Errors:** never return database or provider messages to clients.
 - **Avatar changes:** a request that changes `avatarUrl` must send `previousAvatarUrl`, the picture it replaces (`null` if there is none). If it is missing or out of date the answer is 409.
-- **Avatar storage** (`server/src/avatarStorage.ts`): the server copies and removes objects in the `avatars` bucket; the browser only uploads and reads. Server variables: `SUPABASE_URL` (`https://<project-ref>.supabase.co`, with the same origin as `VITE_SUPABASE_URL`; anything else is logged as a configuration error and saving an uploaded picture answers 503; on Vercel, with the key set, a missing `VITE_SUPABASE_URL` is such an error too) and `SUPABASE_SERVICE_ROLE_KEY`. Without them nothing is copied or deleted.
+- **Avatar storage** (`server/src/avatarStorage.ts`): the server uploads, copies and removes objects in the `avatars` bucket (a picture arrives as a `data:` URL in the profile update, png, jpeg, webp or gif up to 1 MiB); the browser only reads. Server variables: `SUPABASE_URL` (`https://<project-ref>.supabase.co`, with the same origin as `VITE_SUPABASE_URL`; anything else is logged as a configuration error and saving an uploaded picture answers 503; on Vercel, with the key set, a missing `VITE_SUPABASE_URL` is such an error too) and `SUPABASE_SERVICE_ROLE_KEY`. Without them nothing is copied or deleted; production answers 503 to an upload, and development stores the `data:` URL.
 - **WARNING: `SUPABASE_SERVICE_ROLE_KEY` bypasses every Storage and row level security policy.** It stays server-side, is never logged or returned, and must **never** be given a `VITE_` prefix, which would publish it in the client bundle.
+- **Passwords:** new ones are 12 characters or more, at most 72 UTF-8 bytes, not the username or a common one (`passwordProblem` in `server/src/validate.ts`, mirrored in `src/lib/passwordRules.ts`). Sign-in never applies the rule.
+- **Database TLS:** the server certificate is verified; set `DATABASE_CA` (see `server/src/dbTls.ts`).
+- **Redis (optional):** `server/src/redis.ts`. Rate limits use it, fall back to PostgreSQL, and auth limits pass `failClosed`.
+- **Caching:** only the three public leaderboards (`server/src/cache.ts`). Call `invalidateBoards` after a change to them. Every other response stays `no-store`; never cache anything that depends on who asks.
 - **Passwords:** `bcryptjs`, 12 rounds. **SQL:** parameterized placeholders only. **Secrets:** never in client bundles or git.
 - **Schema changes:** additive and idempotent only (`initDb` runs on every start).
 - **Tests:** `npm test` (node:test; in-memory, or a local PostgreSQL via `TEST_DATABASE_URL`).
