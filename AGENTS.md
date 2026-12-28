@@ -367,7 +367,7 @@ Keep instructions, labels and status messages short, confident and direct. No ex
 - **Passwords:** new ones are 12 characters or more, at most 72 UTF-8 bytes, not the username or a common one (`passwordProblem` in `server/src/validate.ts`, mirrored in `src/lib/passwordRules.ts`). Sign-in never applies the rule.
 - **Database TLS:** the server certificate is verified; set `DATABASE_CA` (see `server/src/dbTls.ts`).
 - **Redis (optional):** `server/src/redis.ts`. Rate limits use it, fall back to PostgreSQL, and auth limits pass `failClosed`.
-- **Caching:** only the three public leaderboards (`server/src/cache.ts`). Call `invalidateBoards` after a change to them. Every other response stays `no-store`; never cache anything that depends on who asks.
+- **Caching:** only the three public leaderboards, in Redis (`server/src/cache.ts`); no HTTP or CDN cache holds them. Call `invalidateBoards` after a change to them. Every other response stays `no-store`; never cache anything that depends on who asks.
 - **Passwords:** `bcryptjs`, 12 rounds. **SQL:** parameterized placeholders only. **Secrets:** never in client bundles or git.
 - **Schema changes:** additive and idempotent only (`initDb` runs on every start).
 - **Tests:** `npm test` (node:test; in-memory, or a local PostgreSQL via `TEST_DATABASE_URL`).
