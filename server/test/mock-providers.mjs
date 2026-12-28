@@ -9,7 +9,8 @@ globalThis.fetch = async (input, init) => {
   if (url.href === 'https://github.com/login/oauth/access_token') return reply({ access_token: JSON.parse(init.body).code });
   if (url.href === 'https://api.github.com/user') return reply({ id: bearer().id, login: bearer().login });
   if (url.href === 'https://api.github.com/user/emails') return reply([{ email: bearer().email, primary: true, verified: true }]);
-  if (url.pathname === '/tokeninfo') return reply({ aud: process.env.GOOGLE_CLIENT_ID });
+  // A token may name the app it was issued to; otherwise it is this one
+  if (url.pathname === '/tokeninfo') return reply({ aud: identity(url.searchParams.get('access_token')).aud ?? process.env.GOOGLE_CLIENT_ID });
   if (url.pathname === '/oauth2/v3/userinfo') return reply({ sub: bearer().id, email: bearer().email, email_verified: true });
   return real(input, init);
 };

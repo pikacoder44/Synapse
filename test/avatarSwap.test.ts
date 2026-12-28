@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { avatarFileName, saveFailureMessage, swapAvatar } from "../src/lib/avatarSwap.ts";
+import { saveFailureMessage, swapAvatar } from "../src/lib/avatarSwap.ts";
 
 const bucket = "https://x.supabase.co/storage/v1/object/public/avatars/";
 const file = {} as File;
@@ -59,19 +59,13 @@ test("a failed cleanup is passed on", async () => {
   assert.equal((await result).cleanupFailed, true);
 });
 
-test("an upload is always named as the server requires", () => {
-  const names = ["photo.PNG", "a.b.jpeg", "my photo", "x.p%2Dg", "x.../../etc", "x.", "x.ünï", "x.verylongextension"];
-  for (const name of names) assert.match(avatarFileName(7, name, 123), /^7-123\.[A-Za-z0-9]{1,10}$/, name);
-  assert.equal(avatarFileName(7, "photo.PNG", 123), "7-123.PNG");
-  assert.equal(avatarFileName(7, "x.", 123), "7-123.img");
-});
-
 test("a failed save is explained by its status, without repeating the server", () => {
   assert.match(saveFailureMessage(409, true), /avatar changed or no longer exists.*Reload/);
   assert.match(saveFailureMessage(503, true), /temporarily unavailable.*later/);
   assert.match(saveFailureMessage(504, true), /timed out/);
+  for (const status of [400, 413]) assert.match(saveFailureMessage(status, true), /picture can't be used/);
   const generic = "Could not update your profile. Try again.";
-  for (const status of [undefined, 400, 401, 429, 500, 502]) assert.equal(saveFailureMessage(status, true), generic);
+  for (const status of [undefined, 401, 429, 500, 502]) assert.equal(saveFailureMessage(status, true), generic);
   // A name-only save says nothing about pictures
   assert.doesNotMatch(saveFailureMessage(409, false), /avatar|picture/i);
   for (const status of [503, 504]) assert.equal(saveFailureMessage(status, false), generic);

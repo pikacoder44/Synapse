@@ -88,6 +88,14 @@ const matches = {
 test.before(async () => {
   start(3941);
   await waitFor(A);
+  // Counts outlive a run in PostgreSQL, so a second run would start already limited. Local only (above)
+  if (db) {
+    const { Client } = await import('pg');
+    const client = new Client({ connectionString: db });
+    await client.connect();
+    await client.query('TRUNCATE rate_limits');
+    await client.end();
+  }
   // A second instance, started after the first has created the schema
   start(3942);
   await waitFor(B);
@@ -187,8 +195,10 @@ for (const provider of ['github', 'google'] as const) {
     };
     const own = `${provider}-${run}@example.test`;
     const taken = `${provider}-taken-${run}@example.test`;
-    const other = await call(`${A}/api/auth/register`, { body: { username: `${provider.slice(0, 2)}o_${run}`, password: PASSWORD, email: taken }, headers: address() });
-    assert.equal(other.status, 201, JSON.stringify(other.json));
+    // Another provider account holds the address
+    const identity = Buffer.from(JSON.stringify({ id: `1${id}`, login: `${provider.slice(0, 2)}o_${run}`, email: taken })).toString('base64url');
+    const other = await call(`${A}/api/auth/${provider}`, { body: provider === 'github' ? { code: identity } : { access_token: identity } });
+    assert.equal(other.status, 200, JSON.stringify(other.json));
 
     const first = await signIn(own);
     assert.equal(first.status, 200, JSON.stringify(first.json));
@@ -200,6 +210,76 @@ for (const provider of ['github', 'google'] as const) {
     assert.equal((await call(`${A}/api/auth/me`, { cookie: other.cookie })).json.user.email, taken);
   });
 }
+
+const googleToken = (aud?: string) =>
+  Buffer.from(JSON.stringify({ id: `9${Date.now()}`, email: `aud-${run}@example.test`, aud })).toString('base64url');
+
+test('google: an access token issued to another app signs nobody in', async () => {
+  const r = await call(`${A}/api/auth/google`, { body: { access_token: googleToken('someone-elses-app') } });
+  assert.equal(r.status, 401);
+  assert.equal(r.cookie, undefined);
+});
+
+test('google: the generic CLIENT_ID, which GitHub reads, does not replace the Google client', async () => {
+  const child = start(3996, { CLIENT_ID: 'a-github-app', GOOGLE_CLIENT_ID: '', VITE_GOOGLE_CLIENT_ID: 'shared-google' });
+  try {
+    await waitFor('http://127.0.0.1:3996');
+    const signIn = (aud: string) => call('http://127.0.0.1:3996/api/auth/google', { body: { access_token: googleToken(aud) }, headers: address() });
+    assert.equal((await signIn('a-github-app')).status, 401);
+    assert.equal((await signIn('shared-google')).status, 200);
+  } finally {
+    await stop(child);
+  }
+});
+
+test('github: the server callback hands the code and state back to the app unchanged', async () => {
+  const res = await fetch(`${A}/api/auth/github/callback?code=abc&state=s%261`, { redirect: 'manual' });
+  assert.equal(res.headers.get('location'), 'http://app.test/?code=abc&state=s%261');
+});
+
+for (const provider of ['github', 'google'] as const) {
+  test(`${provider}: an address does not move an account to a second ${provider} identity`, async () => {
+    const email = `relink-${provider}-${run}@example.test`;
+    const signIn = (id: string) => {
+      const identity = Buffer.from(JSON.stringify({ id: `${id}${Date.now() % 1e6}`, login: `rl${id}_${run}`, email })).toString('base64url');
+      return call(`${A}/api/auth/${provider}`, { body: provider === 'github' ? { code: identity } : { access_token: identity } });
+    };
+    const first = await signIn('41');
+    assert.equal(first.status, 200, JSON.stringify(first.json));
+    const second = await signIn('42');
+    assert.equal(second.status, 409);
+    assert.equal(second.cookie, undefined);
+    const me = await call(`${A}/api/auth/me`, { cookie: first.cookie });
+    assert.equal(me.json.user[`${provider}Id`], first.json.user[`${provider}Id`]);
+  });
+}
+
+test('registering cannot claim an address, so it cannot block its owner from signing in', async () => {
+  const email = `squat-${run}@example.test`;
+  const squat = await call(`${A}/api/auth/register`, { body: { username: `sq_${run}`, password: PASSWORD, email }, headers: address() });
+  assert.equal(squat.status, 201);
+  assert.ok(!squat.json.user.email);
+  const identity = Buffer.from(JSON.stringify({ id: `55${Date.now()}`, login: `own_${run}`, email })).toString('base64url');
+  const owner = await call(`${A}/api/auth/github`, { body: { code: identity } });
+  assert.equal(owner.status, 200, JSON.stringify(owner.json));
+  assert.notEqual(owner.json.user.id, squat.json.user.id);
+});
+
+test('a rejected request body is never written to the log', async () => {
+  const child = start(3997, {}, 'pipe');
+  let log = '';
+  child.stderr!.on('data', (chunk) => { log += chunk; });
+  try {
+    await waitFor('http://127.0.0.1:3997');
+    for (const body of ['{"username":"a","password":"do-not-log-me",}', '{"username":"a","password":"do-not-log-me\\u0000"}']) {
+      assert.equal((await call('http://127.0.0.1:3997/api/auth/login', { body })).status, 400);
+    }
+    await new Promise((r) => setTimeout(r, 200));
+    assert.doesNotMatch(log, /do-not-log-me/);
+  } finally {
+    await stop(child);
+  }
+});
 
 for (const [game, match] of Object.entries(matches)) {
   test(`scores${game || '/scale-guess'}: needs sign-in, validates, scores itself, stores a resend once`, async () => {
@@ -269,7 +349,7 @@ test('CORS allows listed origins only; seeding is closed; errors stay quiet', as
   assert.equal(await origin('http://app.test'), 'http://app.test');
   assert.equal(await origin('https://evil.vercel.app'), null);
   assert.equal(await origin('http://localhost.evil.example'), null);
-  assert.equal((await call(`${A}/api/puzzles/seed`, { method: 'POST' })).status, 404);
+  assert.equal((await call(`${A}/api/puzzles/seed`, { method: 'POST', headers: address() })).status, 404);
   const health = await call(`${A}/api/health`);
   assert.equal(health.json.database.error, undefined);
 });
@@ -681,7 +761,7 @@ test('serverless: repeated failures release their connections, stay retryable an
 });
 
 test('connection failures are logged without the host or account name', async () => {
-  const child = start(3968, { DATABASE_URL: 'postgresql://secretuser:secretpass@dbsecrethost:5432/secretdb', VERCEL: '1' }, 'pipe');
+  const child = start(3968, { DATABASE_URL: 'postgresql://secretuser:secretpass@dbsecrethost:5432/secretdb', DATABASE_SSL: '', VERCEL: '1' }, 'pipe');
   let log = '';
   child.stderr!.on('data', (chunk) => { log += chunk; });
   const base = 'http://127.0.0.1:3968';
@@ -1243,19 +1323,17 @@ test('avatars: the key is only sent to an https Supabase project', async () => {
   }
 });
 
-test('avatars: a maximum-size hostile picture is handled without stalling the server', async () => {
+test('avatars: a maximum-size hostile picture is refused without stalling the server', async () => {
   await withStorage(3986, {}, async ({ base, join }) => {
     const ann = account(base, await join('hostile'));
-    let previous: string | null = null;
     for (const picture of [
       nested('data:image/png,', 2000), nested('data:image/png,', 5000),
       ('data:image/png,' + '/storage/v1/'.repeat(125_000)).slice(0, 1_500_000),
     ]) {
       const started = Date.now();
-      const r: Awaited<ReturnType<typeof call>> = await ann.patch({ avatarUrl: picture, previousAvatarUrl: previous });
-      assert.equal(r.status, 200);
+      const r: Awaited<ReturnType<typeof call>> = await ann.patch({ avatarUrl: picture, previousAvatarUrl: null });
+      assert.equal(r.status, 400);
       assert.ok(Date.now() - started < 3000, `took ${Date.now() - started} ms`);
-      previous = picture;
     }
     assert.equal(await status(`${base}/api/health`), 200);
   });
