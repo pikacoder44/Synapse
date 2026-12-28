@@ -42,6 +42,8 @@ app.use(cors({
 
 app.use((_req: Request, res: Response, next: NextFunction) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' });
+  // cors adds it only when it echoes an origin; a CDN copy must vary on it either way
+  res.vary('Origin');
   next();
 });
 

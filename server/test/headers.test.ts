@@ -1,9 +1,8 @@
-/** Which answers a CDN or browser may keep: the running server, and the rules in vercel.json. */
+/** Which answers a CDN or browser may keep: the running server. vercel.json: test/routing.test.ts. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { startFakeRedis } from './redis-fake.mjs';
 
@@ -119,27 +118,12 @@ test('with Redis down, limits are still counted by the database (here, its memor
   assert.equal(status, 429);
 });
 
-test('vercel.json caches only static files, and only hashed ones for good', () => {
-  const root = path.resolve(__dirname, '../..');
-  const config = JSON.parse(readFileSync(path.join(root, 'vercel.json'), 'utf8')) as {
-    headers: { source: string; headers: { key: string; value: string }[] }[];
-    rewrites: { source: string; destination: unknown }[];
-  };
-  // These sources use only regular-expression syntax, which Vercel reads the same way
-  const cacheFor = (url: string) =>
-    config.headers.filter((rule) => new RegExp(`^${rule.source}$`).test(url))
-      .flatMap((rule) => rule.headers.map((h) => h.value));
-
-  assert.deepEqual(cacheFor('/assets/index-BaCbUgN8.js'), ['public, max-age=31536000, immutable']);
-  assert.deepEqual(cacheFor('/assets/index-Dp7yo_Bt.css'), ['public, max-age=31536000, immutable']);
-  assert.deepEqual(cacheFor('/fonts/geist.woff2'), ['public, max-age=604800']);
-  assert.match(cacheFor('/silhouettes/human.svg')[0], /max-age=3600/);
-  for (const url of [
-    '/', '/index.html', '/games/scale-guess', '/profile', '/assets/banners/scale.png', '/assets/plain.js',
-    '/api/auth/me', '/api/scores/leaderboard', '/api/assets/index-BaCbUgN8.js',
-  ]) {
-    assert.deepEqual(cacheFor(url), [], url);
+test('the CDN copy of a board varies by Origin even when asked without one, and a cookie changes nothing', async () => {
+  for (const url of BOARDS) {
+    for (const method of ['GET', 'HEAD']) {
+      const res = await fetch(A + url, { method, headers: { cookie: 'synapse_session=not-a-session' } });
+      assert.match(res.headers.get('vary') ?? '', /\bOrigin\b/i, url);
+      assert.equal(res.headers.get('set-cookie'), null, url);
+    }
   }
-  // A missing file must never be answered with the page under a year-long header
-  assert.ok(config.rewrites.every((r) => !String(r.destination).includes('index.html')));
 });
