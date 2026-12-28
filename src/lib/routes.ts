@@ -1,6 +1,9 @@
 import type { AppRoute } from "@/App";
 import type { ScaleCategoryId } from "@/data/scaleCategories";
 
+/** Production address, for canonical links. index.html repeats it (test/brand.test.ts compares them). */
+export const SITE_ORIGIN = "https://synapse-pi-beige.vercel.app";
+
 const PATHS: Partial<Record<AppRoute, string>> = {
   home: "/",
   scaleGuess: "/games/scale-guess",

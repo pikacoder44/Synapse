@@ -194,9 +194,10 @@ Every object has thickness. Silhouettes are solid cut-outs, buttons are keys wit
 
 #### Logo
 Two cell bodies reaching for each other across a gap: a synapse, and an S. The top half (the signal) is tangerine, the bottom half and the word take the text colour.
-- Geometry lives once, in `src/data/logo.json`. In the app use `Logo`, `LogoMark` or `LogoWord` (`components/common/Logo.tsx`); after changing the geometry run `node scripts/brand/build.mjs`, which writes `public/favicon.svg` and `public/assets/brand/`.
+- Geometry lives once, in `src/data/logo.json`. In the app use `Logo`, `LogoMark` or `LogoWord` (`components/common/Logo.tsx`); after changing the geometry run `node scripts/brand/build.mjs`, which writes `public/favicon.svg`, `public/favicon.ico` and `public/assets/brand/` (icons, link preview image).
 - The mark is drawn on a 24 unit grid: show it 12, 24 or 48px high for whole-pixel edges. Keep at least 4 units (the gap) clear around it.
 - On light backgrounds use the `-light` files (darker orange, 3.7:1); in one colour use `-mono`. In the neutral room it turns grey by itself.
+- Icons, manifest and link preview tags are in `index.html` and `public/manifest.webmanifest`; `test/brand.test.ts` checks the files and sizes. The production address is `SITE_ORIGIN` in `src/lib/routes.ts`; the canonical link is set per route in `App.tsx`. The manifest only names and dresses the app: no service worker.
 - The word is drawn, not typed: never set "Synapse" in Anybody as a logo. No gradient, outline, shadow or rotation.
 
 #### Type

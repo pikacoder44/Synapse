@@ -1,12 +1,13 @@
 /**
  * Writes the logo files from src/data/logo.json, the one place the geometry lives
  * (src/components/common/Logo.tsx reads the same file).
- *   node scripts/brand/build.mjs     needs rsvg-convert for the PNGs
+ *   node scripts/brand/build.mjs     needs rsvg-convert and ImageMagick
  *
  * The mark sits on a 24 unit grid: bowl 10, arm 4, gap 4. Use it at multiples of 12px for whole-pixel edges.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 
 const root = new URL("../../", import.meta.url).pathname;
 const { width, height, signal, receptor, word } = JSON.parse(readFileSync(`${root}src/data/logo.json`, "utf8"));
@@ -35,5 +36,27 @@ writeFileSync(`${out}synapse-logo.svg`, logo(TANGERINE, PAPER));
 writeFileSync(`${out}synapse-logo-light.svg`, logo(TANGERINE_ON_LIGHT, INK));
 writeFileSync(`${out}synapse-logo-mono.svg`, logo("currentColor", "currentColor"));
 writeFileSync(`${root}public/favicon.svg`, icon(6, 4));
-png(icon(6, 4), 32, `${out}favicon-32.png`);
+for (const size of [16, 32, 192, 512]) png(icon(6, 4), size, `${out}icon-${size}.png`);
+png(icon(0, 7), 512, `${out}icon-maskable-512.png`); // the mark stays inside the 80% circle Android may cut to
 png(icon(0, 6), 180, `${out}apple-touch-icon.png`); // iOS rounds the corners itself
+
+// Browsers and link previews ask for /favicon.ico by name; without it the app fallback answers with HTML
+const ico = [16, 32, 48].map((size) => {
+  const file = `${tmpdir()}/synapse-icon-${size}.png`;
+  png(icon(6, 4), size, file);
+  return file;
+});
+execFileSync("magick", [...ico, `${root}public/favicon.ico`]);
+ico.forEach((file) => rmSync(file));
+
+// Link preview, 1200x630: the logo beside the home page's key art
+const card = execFileSync("rsvg-convert", ["-w", "500"], { input: logo(TANGERINE, PAPER) });
+execFileSync("magick", [
+  "-size", "1200x630", `xc:${INK}`,
+  "(", `${root}public/assets/home/hero.webp`, "-crop", "1240x1260+330+130", "+repage", "-resize", "x630",
+  "(", "+clone", "-alpha", "off", "-fill", "white", "-colorize", "100", "(", "-size", "630x90", "gradient:white-black", "-rotate", "90", ")", "-gravity", "west", "-composite", ")",
+  "-alpha", "off", "-compose", "CopyOpacity", "-composite", ")",
+  "-compose", "over", "-gravity", "east", "-composite",
+  "png:-", "-gravity", "west", "-geometry", "+64+0", "-composite",
+  "-strip", "-quality", "88", `${out}synapse-social.jpg`,
+], { input: card });

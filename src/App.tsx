@@ -13,7 +13,7 @@ import { HomeFooter } from "@/components/home/HomeFooter";
 import { SmoothScroll } from "@/components/providers/SmoothScrollProvider";
 import { MotionConfig } from "motion/react";
 import { PageWrapper } from "@/components/layout/PageWrapper";
-import { pathFor } from "@/lib/routes";
+import { pathFor, SITE_ORIGIN } from "@/lib/routes";
 import type { ScaleCategoryId } from "@/data/scaleCategories";
 
 export type AppRoute =
@@ -205,6 +205,17 @@ export function App() {
     document.title = title ? `${title} · Synapse` : HOME_TITLE;
     if (currentRoute.endsWith("Leaderboard")) lastLeaderboardRef.current = currentRoute;
   }, [currentRoute]);
+
+  // Set here, not in index.html: that one file serves every route, and old addresses such as /scaleGuess still work
+  useEffect(() => {
+    let link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!link) {
+      link = document.createElement("link");
+      link.rel = "canonical";
+      document.head.append(link);
+    }
+    link.href = SITE_ORIGIN + (currentRoute === "publicProfile" ? window.location.pathname : pathFor(currentRoute));
+  }, [currentRoute, publicProfileIdentifier]);
 
   useEffect(() => {
     window.scrollTo(0, 0);

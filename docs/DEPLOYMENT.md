@@ -144,12 +144,18 @@ Create an Upstash Redis database near `syd1` and set:
 and leaderboards are not cached. `/api/health` reports `redis` as `ok`, `unavailable` or `not_configured`.
 For local development, put the same two names in `server/.env`, or leave them unset.
 
+## Project avatar in the Vercel dashboard
+
+`vercel.json` cannot set it. Vercel stores the favicon it finds after a deployment once, so a later logo change
+does not replace it. In the dashboard: the project, **Settings**, **General**, project avatar, upload
+`public/assets/brand/icon-512.png` (JPG, PNG, SVG or ICO, at most 1 MB).
+
 ## Caching
 
 | Response | Policy |
 | :--- | :--- |
 | `/assets/*` with a content hash | 1 hour (see below) |
-| HTML and deep links | revalidated every time |
+| HTML, deep links, `favicon.ico`, `manifest.webmanifest` | revalidated every time |
 | `favicon.svg`, `icons.svg`, `/assets/banners/*` | 1 day |
 | `/fonts/*` | 7 days |
 | `/silhouettes/*` | 1 hour, then stale-while-revalidate for a day |

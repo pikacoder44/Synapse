@@ -1,6 +1,7 @@
 import React from "react";
 import { X } from "lucide-react";
 import { Dialog } from "../common/Dialog";
+import { Logo } from "../common/Logo";
 import { useAuth } from "../../context/AuthContext";
 import { lazy, Suspense } from "react";
 
@@ -26,6 +27,7 @@ export const AuthModal: React.FC = () => {
         <X />
       </button>
       <div className="min-h-0 overflow-y-auto p-6">
+        <Logo className="h-6 w-auto mt-2 mb-8" />
         <Suspense fallback={<div className="skeleton m-6 h-96" />}>
         <AuthPage
           initialMode={authView === "register" ? "register" : "login"}

@@ -224,7 +224,8 @@ export function AppHeader({
       >
         <div className="flex items-center justify-between h-14 shrink-0 px-4 sm:px-6 border-b">
           <h2 id="menu-title" className="type-heading">
-            Menu
+            <Logo className="h-6 w-auto" />
+            <span className="sr-only">Menu</span>
           </h2>
           <button
             type="button"
