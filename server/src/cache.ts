@@ -1,10 +1,10 @@
-import type { Response } from 'express';
 import { redis, redisKey, logRedisError } from './redis.js';
-import { hiddenPlayersTag } from './privacy.js';
+import { hiddenPlayers } from './privacy.js';
 
 /**
- * Shared caching for the public leaderboards only: answers that are the same for everyone who asks.
- * Never pass anything that depends on who is asking.
+ * Redis caching for the public leaderboards only: answers that are the same for everyone who asks.
+ * Never pass anything that depends on who is asking. No HTTP or CDN cache holds them: nothing could
+ * take a newly hidden player out of such a copy.
  */
 export const BOARDS = ['scale', 'color', 'reaction'] as const;
 export type Board = (typeof BOARDS)[number];
@@ -22,16 +22,17 @@ const generationKey = (board: Board) => redisKey(`board:${board}:generation`);
  * old generation and never served after it. Without Redis, or when it fails, this is just `load()`.
  * The key also carries who is hidden, read from the database each time: hiding a player needs no
  * invalidation, so a Redis failure or a change made directly in the database cannot leave them listed.
+ * A stored board is filtered again on the way out, whatever was true while it was being loaded.
  */
-export async function cachedBoard<T>(board: Board, variant: string | number, load: () => Promise<T[]>): Promise<T[]> {
+export async function cachedBoard<T extends { user_id?: unknown }>(board: Board, variant: string | number, load: () => Promise<T[]>): Promise<T[]> {
   if (!redis) return load();
-  const hidden = await hiddenPlayersTag(); // a database error fails the request, never serves unchecked rows
+  const hidden = await hiddenPlayers(); // a database error fails the request, never serves unchecked rows
   let key: string;
   try {
     const generation = (await redis.get<number>(generationKey(board))) ?? 0;
-    key = redisKey(`board:${board}:${generation}:${hidden}:${variant}`);
+    key = redisKey(`board:${board}:${generation}:${hidden.tag}:${variant}`);
     const hit = await redis.get<T[]>(key);
-    if (Array.isArray(hit)) return hit;
+    if (Array.isArray(hit)) return hit.filter((row) => !hidden.ids.has(String(row.user_id)));
   } catch (err) {
     logRedisError('cache read', err);
     return load();
@@ -55,17 +56,4 @@ export async function invalidateBoards(...boards: Board[]): Promise<void> {
   } catch (err) {
     logRedisError('cache invalidation', err);
   }
-}
-
-/**
- * Let Vercel's CDN hold a successful public answer for a few seconds; browsers always revalidate.
- * The CDN ignores cookies when matching, so only for answers that are the same for everyone.
- * shortcut: the CDN copy is not invalidated, so a new score can take this long to appear, and a newly
- * hidden player can stay listed for as long (10 s). Drop this caching if hiding must be instant.
- */
-export function allowCdnCache(res: Response): void {
-  res.set({
-    'Cache-Control': 'public, max-age=0, must-revalidate',
-    'Vercel-CDN-Cache-Control': 'max-age=10',
-  });
 }

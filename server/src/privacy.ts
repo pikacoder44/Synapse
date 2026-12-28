@@ -10,10 +10,11 @@ export async function canViewHistory(userId: string, requesterId?: number): Prom
 }
 
 /**
- * Changes whenever the set of hidden players does. It is part of every cached board's key, so a board
- * stored before a change is not served after it, however the change was made.
+ * Who is hidden, read on each call. `tag` changes whenever the set does: it is part of every cached
+ * board's key, so a board stored before a change is not served after it, however the change was made.
  */
-export async function hiddenPlayersTag(): Promise<string> {
+export async function hiddenPlayers(): Promise<{ ids: Set<string>; tag: string }> {
   const { rows } = await pool.query<{ id: number }>('SELECT id FROM users WHERE is_history_public = FALSE ORDER BY id');
-  return createHash('sha256').update(rows.map((r) => r.id).join()).digest('base64url').slice(0, 16);
+  const ids = rows.map((r) => String(r.id));
+  return { ids: new Set(ids), tag: createHash('sha256').update(ids.join()).digest('base64url').slice(0, 16) };
 }

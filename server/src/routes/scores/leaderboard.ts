@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import pool from '../../db.js';
 import { LeaderboardEntryRow } from './types.js';
-import { allowCdnCache, cachedBoard } from '../../cache.js';
+import { cachedBoard } from '../../cache.js';
 
 const router = Router();
 
@@ -64,7 +64,6 @@ router.get('/leaderboard', async (_req: Request, res: Response): Promise<void> =
        LIMIT 10;`,
     )).rows);
 
-    allowCdnCache(res);
     res.status(200).json({ leaderboard });
   } catch (err: unknown) {
     console.error('Get leaderboard error:', err);

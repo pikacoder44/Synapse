@@ -149,10 +149,32 @@ test('a row with no account behind it is not listed, whatever name it carries', 
   for (const id of ['guest', '999999999']) assert.deepEqual((await call(`human-benchmark/user/${id}`)).json.scores, [], id);
 });
 
-test('the CDN may hold a board for no longer than ten seconds', async () => {
+test('a stored board that still lists a player hidden since is filtered on the way out', async () => {
+  await setPublic(hidden.id, true);
+  fake.store.clear();
+  const stored = new Map<string, string>();
+  for (const board of BOARDS) await call(board);
+  for (const [key, entry] of fake.store) stored.set(key, entry.value);
+  await setPublic(hidden.id, false);
+  for (const board of BOARDS) await call(board);
+  // What a hide, unhide and hide during one slow load would leave: old rows under the current key
+  let replaced = 0;
+  for (const [key, entry] of fake.store) {
+    const old = [...stored].find(([k]) => k !== key && k.split(':')[3] === key.split(':')[3] && k.split(':').at(-1) === key.split(':').at(-1));
+    if (!stored.has(key) && old) { entry.value = old[1]; replaced++; }
+  }
+  assert.equal(replaced, BOARDS.length);
+  for (const board of BOARDS) {
+    const rows = await listed(board);
+    assert.ok(!rows.includes(String(hidden.id)) && rows.includes(String(seen.id)), `${board} ${rows}`);
+  }
+});
+
+test('no shared or browser cache may hold a board', async () => {
   for (const board of BOARDS) {
     const { headers } = await call(board);
-    assert.equal(headers.get('vercel-cdn-cache-control'), 'max-age=10');
-    assert.equal(headers.get('cache-control'), 'public, max-age=0, must-revalidate');
+    assert.equal(headers.get('vercel-cdn-cache-control'), null);
+    // This app has no global header middleware; headers.test.ts checks `no-store` on the real server
+    assert.doesNotMatch(headers.get('cache-control') ?? '', /public|max-age/);
   }
 });

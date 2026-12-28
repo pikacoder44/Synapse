@@ -49,13 +49,13 @@ test('health reports Redis without failing on it', async () => {
   assert.equal((await redisState(PLAIN)).redis, 'not_configured');
 });
 
-test('public leaderboards: CDN only, for a few seconds, varying by Origin', async () => {
+test('public leaderboards are never held by a browser or CDN, and vary by Origin', async () => {
   for (const base of [A, PLAIN]) {
     for (const url of BOARDS) {
       const res = await fetch(base + url, { headers: { origin: 'http://app.test' } });
       assert.equal(res.status, 200, url);
-      assert.equal(res.headers.get('cache-control'), 'public, max-age=0, must-revalidate');
-      assert.equal(res.headers.get('vercel-cdn-cache-control'), 'max-age=10');
+      assert.equal(res.headers.get('cache-control'), 'no-store');
+      assert.equal(res.headers.get('vercel-cdn-cache-control'), null);
       assert.match(res.headers.get('vary') ?? '', /\bOrigin\b/i);
       assert.equal(res.headers.get('set-cookie'), null);
     }
@@ -118,7 +118,7 @@ test('with Redis down, limits are still counted by the database (here, its memor
   assert.equal(status, 429);
 });
 
-test('the CDN copy of a board varies by Origin even when asked without one, and a cookie changes nothing', async () => {
+test('a board varies by Origin even when asked without one, and a cookie changes nothing', async () => {
   for (const url of BOARDS) {
     for (const method of ['GET', 'HEAD']) {
       const res = await fetch(A + url, { method, headers: { cookie: 'synapse_session=not-a-session' } });
