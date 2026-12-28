@@ -4,7 +4,7 @@ import { PlayerAvatar } from "@/components/common/PlayerAvatar";
 import { GameBar } from "@/components/game/GameBar";
 import { Shape } from "@/components/common/Shape";
 import { HistoryRow, StatRow } from "@/components/profile/Results";
-import { getPublicPlayerProfile, type PublicPlayerProfile } from "@/lib/scoreApi";
+import { ApiError, getPublicPlayerProfile, type PublicPlayerProfile } from "@/lib/scoreApi";
 import { useAuth } from "@/context/AuthContext";
 
 const PAGE = "w-full max-w-[960px] mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-12";
@@ -23,7 +23,8 @@ export function PublicProfilePage({
   const { user } = useAuth();
   const [profile, setProfile] = useState<PublicPlayerProfile | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<"missing" | "failed" | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let ignore = false;
@@ -35,9 +36,9 @@ export function PublicProfilePage({
           setLoading(false);
         }
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (!ignore) {
-          setError("Player profile could not be found or is unavailable.");
+          setError(err instanceof ApiError && err.status === 404 ? "missing" : "failed");
           setLoading(false);
         }
       });
@@ -45,7 +46,7 @@ export function PublicProfilePage({
     return () => {
       ignore = true;
     };
-  }, [identifier]);
+  }, [identifier, attempt]);
 
   const isCurrentUser =
     user &&
@@ -88,10 +89,25 @@ export function PublicProfilePage({
         <div role="alert" className="slab notch relative overflow-hidden mt-6 min-h-[55svh] flex flex-col items-center justify-end gap-3 p-8 text-center">
           <div className="floor opacity-70" aria-hidden="true" />
           <Shape id="trex" className="relative w-full h-40 text-muted-foreground anim-drop" />
-          <h1 className="relative type-title">Profile not found</h1>
+          <h1 className="relative type-title">
+            {error === "failed" ? "The profile did not load" : "Profile not found"}
+          </h1>
           <p className="relative type-body mb-2">
-            {error || "We could not find the public profile you requested."}
+            {error === "failed" ? "Check your connection and try again." : "No player has this profile."}
           </p>
+          {error === "failed" && (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setLoading(true);
+                setAttempt((n) => n + 1);
+              }}
+              className="relative btn btn-primary"
+            >
+              Try again
+            </button>
+          )}
           <button type="button" onClick={onBackToLeaderboard} className="relative btn btn-secondary">
             Back to leaderboard
           </button>

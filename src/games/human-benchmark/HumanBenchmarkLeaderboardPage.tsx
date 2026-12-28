@@ -63,22 +63,15 @@ export function HumanBenchmarkLeaderboardPage({
     };
   }, [loadData]);
 
-  const myIndex = user
-    ? entries.findIndex(
-        (entry) =>
-          (entry.user_id && user.id && String(entry.user_id) === String(user.id)) ||
-          entry.player_name.toLowerCase() === user.username.toLowerCase() ||
-          (user.name && entry.player_name.toLowerCase() === user.name.toLowerCase())
-      )
-    : -1;
-
-  const isCurrentUser = (entry: HumanBenchmarkScoreRecord) => {
-    if (!user) return false;
-    return Boolean(
-      (entry.user_id && user.id && String(entry.user_id) === String(user.id)) ||
-      entry.player_name.toLowerCase() === user.username.toLowerCase()
+  // Display names are not unique: match by account id, by username only for rows without one
+  const isCurrentUser = (entry: HumanBenchmarkScoreRecord) =>
+    Boolean(
+      user &&
+        (entry.user_id
+          ? String(entry.user_id) === String(user.id)
+          : entry.player_name.toLowerCase() === user.username.toLowerCase())
     );
-  };
+  const myIndex = entries.findIndex(isCurrentUser);
 
   const toRow = (entry: HumanBenchmarkScoreRecord): LeaderboardRow => ({
     key: entry.id,

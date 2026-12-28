@@ -31,8 +31,6 @@ export function ScaleGuessLeaderboardPage({
 
     if (leaderboardRes.status === "fulfilled" && leaderboardRes.value.leaderboard) {
       setEntries(leaderboardRes.value.leaderboard);
-    } else {
-      setEntries([]);
     }
     setLoadFailed(leaderboardRes.status === "rejected");
 
@@ -123,7 +121,7 @@ export function ScaleGuessLeaderboardPage({
       rule="Top 10. Highest score wins, lower error breaks ties."
       detailsLabel="Error and time"
       valueLabel="Score"
-      status={loading ? "loading" : loadFailed ? "error" : "ready"}
+      status={loading ? "loading" : loadFailed && entries.length === 0 ? "error" : "ready"}
       rows={sortedAllEntries.slice(0, 10).map(toRow)}
       you={
         isAuthenticated && user

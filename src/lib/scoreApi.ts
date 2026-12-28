@@ -45,9 +45,9 @@ export interface PublicPlayerProfile {
     is_history_public: boolean;
   };
   stats: {
-    gamesPlayed: number;
+    gamesPlayed: number | null;
     bestScore: number;
-    averageScore: number;
+    averageScore: number | null;
   };
   recentScores: Array<{
     id: number;
@@ -59,9 +59,17 @@ export interface PublicPlayerProfile {
   }>;
 }
 
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function handleResponse<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error || "Request failed.");
+  if (!res.ok) throw new ApiError(data?.error || "Request failed.", res.status);
   return data as T;
 }
 

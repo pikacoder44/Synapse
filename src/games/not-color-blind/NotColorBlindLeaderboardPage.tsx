@@ -57,12 +57,13 @@ export function NotColorBlindLeaderboardPage({
     };
   }, [loadData]);
 
+  // Display names are not unique: match by account id, by username only for rows without one
   const isCurrentUser = (entry: NotColorBlindScoreRecord) =>
     Boolean(
       user &&
-        ((entry.user_id && user.id && String(entry.user_id) === String(user.id)) ||
-          entry.player_name.toLowerCase() === user.username.toLowerCase() ||
-          (user.name && entry.player_name.toLowerCase() === user.name.toLowerCase()))
+        (entry.user_id
+          ? String(entry.user_id) === String(user.id)
+          : entry.player_name.toLowerCase() === user.username.toLowerCase())
     );
   const myIndex = entries.findIndex(isCurrentUser);
 

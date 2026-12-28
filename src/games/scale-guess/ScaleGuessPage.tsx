@@ -79,7 +79,7 @@ export function ScaleGuessPage({
           id="scaleguess-change-category-btn"
           onClick={handleOpenCategoryModal}
           title="Change category"
-          className="btn btn-ghost px-2 sm:px-4 text-sm max-[359px]:px-1 max-[359px]:text-[13px] sm:text-[15px]"
+          className="btn btn-ghost min-w-11 px-2 sm:px-4 text-sm max-[359px]:px-1 max-[359px]:text-[13px] sm:text-[15px]"
         >
           {SCALE_CATEGORIES.find((c) => c.id === selectedCategory)?.shortLabel ?? (
             <span>
