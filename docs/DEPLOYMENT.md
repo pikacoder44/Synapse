@@ -54,12 +54,19 @@ preview checks references in the preview database only and can delete a file pro
 | `SUPABASE_SERVICE_ROLE_KEY` | that second project's key |
 | `JWT_SECRET` | its own random value |
 | `VITE_GOOGLE_CLIENT_ID`, `VITE_GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `GOOGLE_CLIENT_ID` / `GITHUB_CLIENT_ID` if set anywhere (the server prefers them) | see below |
-| Redis variables | optional; leave unset, or use a second database |
+| Redis variables (`UPSTASH_REDIS_REST_*`, `KV_REST_API_*`) | optional; leave unset, or use a second database |
+| `VITE_API_BASE_URL`, `VITE_API_URL` | unset. A Production value would point the preview at the production API |
+| `CLIENT_ID`, `CLIENT_SECRET` | unset (older names the GitHub sign-in still reads) |
+| `SEED_SECRET` | unset, or its own value |
 
 - Check that no variable is shared by both scopes ("All Environments") unless it is meant to be.
 - Leave `CORS_ORIGIN` unset unless a browser on another origin must call the API.
-- In the second Supabase project, create a public `avatars` bucket (limits in the last section).
-- Google: add the preview origin to Authorized JavaScript origins. Use the stable branch URL.
+- Integrations (Supabase, Upstash, KV) can add their variables to every environment. Check each name.
+- In the second Supabase project, create its own public `avatars` bucket (limits in the last section).
+- Google: create a second OAuth web client for Preview, with the preview origin (the stable branch URL)
+  as its Authorized JavaScript origin, and set its id in Preview only. Do not add preview origins to the
+  Production client. The code has a built-in fallback client id, so an unset variable is not an error:
+  the preview would silently use that client.
 - GitHub: an OAuth app allows one callback URL, so use a second app whose callback is the preview
   origin, and its id and secret in Preview only.
 
@@ -115,7 +122,14 @@ that has signed in before has its own 10; one still signed in from the previous 
 next visit, until that session would have ended. An attacker with 3 or more IPv4 addresses or IPv6 /48s can still block password sign-in from new and signed-out
 browsers. Google, GitHub and a recovery key still work.
 
-There is no site-wide cap: one attacker could fill it and block everybody.
+A browser that has signed in before is counted apart from the address limits above (10 per browser, 30 per
+address and account), so someone sharing its address cannot lock it out. It has no per-address total: one
+address holding cookies for many of its own accounts can make the server check more passwords. It remembers one account: signing in to a second one forgets the first.
+
+Accepted limits of this design: windows are fixed, so up to twice the number can pass around a boundary;
+a password account with an email has one allowance under each name; the per-address limits can double
+while Redis comes and goes (the per-account ones cannot); and there is no site-wide cap, because one
+attacker could fill it and block everybody.
 
 ## Redis (optional)
 
