@@ -8,6 +8,7 @@ import puzzlesRouter from './routes/puzzles.js';
 import notColorBlindRouter from './routes/notColorBlind.js';
 import { initDb, checkDbHealth, closeDb, isUsingMemoryStore } from './db.js';
 import { createReadiness } from './ready.js';
+import { redisStatus } from './redis.js';
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3001);
@@ -94,10 +95,11 @@ const within = <T>(work: Promise<T>, fallback: T) =>
   Promise.race([work, new Promise<T>((resolve) => { setTimeout(resolve, 2000, fallback).unref(); })]);
 
 const healthCheckHandler = async (_req: Request, res: Response) => {
-  const [initialized, dbHealth] = await Promise.all([
+  const [initialized, dbHealth, redis] = await Promise.all([
     // On Vercel, answering early would leave the bootstrap with no request to keep it running
     serverless ? ensureReady() : within(ensureReady(), false),
     within(checkDbHealth(), { ok: false, type: 'supabase-postgresql', latencyMs: 2000 }),
+    redisStatus(),
   ]);
   const ok = initialized && dbHealth.ok;
 
@@ -109,6 +111,8 @@ const healthCheckHandler = async (_req: Request, res: Response) => {
       initialized,
       latencyMs: dbHealth.latencyMs,
     },
+    // Optional service: its state never changes `status`
+    redis,
     timestamp: new Date().toISOString(),
   });
 };

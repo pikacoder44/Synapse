@@ -1,0 +1,20 @@
+/** What rate limits count by. */
+
+/** One IPv6 customer holds a whole /64, so the address within it is not counted. */
+export function clientKey(ip: string | undefined): string {
+  if (!ip) return 'unknown';
+  if (!ip.includes(':') || ip.includes('.')) return ip; // IPv4, mapped included
+  const [head, tail] = ip.split('::');
+  const start = head ? head.split(':') : [];
+  const end = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? start : [...start, ...Array<string>(Math.max(0, 8 - start.length - end.length)).fill('0'), ...end];
+  return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':')}::/64`;
+}
+
+/**
+ * A typed username or email, folded at least as far as PostgreSQL's LOWER folds it. JavaScript
+ * lowers a dotted capital I to "i" plus a combining dot, which would count as a different account.
+ */
+export function accountKey(value: unknown): string {
+  return String(value ?? '').trim().toLowerCase().replace(/\u0307/g, '').slice(0, 100);
+}

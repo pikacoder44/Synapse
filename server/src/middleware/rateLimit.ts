@@ -2,11 +2,28 @@ import crypto from 'node:crypto';
 import { Request, Response, NextFunction, RequestHandler } from 'express';
 import pool, { isUsingMemoryStore } from '../db.js';
 import { isProduction } from '../config.js';
+import { describeDbError } from '../logSafe.js';
+import { redis, redisKey, logRedisError } from '../redis.js';
+import { clientKey } from '../limitKeys.js';
 
 const memoryHits = new Map<string, { count: number; expires: number }>();
 
-/** Counts live in the database, so the limit holds across instances. */
+/**
+ * Counts live in Redis when configured, else in the database, so the limit holds across instances.
+ * If Redis fails the database counts instead. The two are separate counters, so a window in which
+ * Redis comes or goes can admit up to `max` extra requests.
+ */
 async function hit(key: string, windowStart: number, expires: number): Promise<number> {
+  if (redis) {
+    try {
+      const id = redisKey(`rl:${key}:${windowStart}`);
+      // One transaction, so a counter is never left without an expiry
+      const [count] = await redis.multi().incr(id).expire(id, expires - windowStart).exec<[number, number]>();
+      return count;
+    } catch (err) {
+      logRedisError('rate limit', err);
+    }
+  }
   if (isUsingMemoryStore) {
     if (memoryHits.size > 10_000) memoryHits.clear();
     const id = `${key}:${windowStart}`;
@@ -33,8 +50,10 @@ export function rateLimit(options: {
   windowSeconds: number;
   /** Defaults to the client address. */
   key?: (req: Request) => string;
+  /** Answer 503 when no shared counter answers, instead of letting the request through. */
+  failClosed?: boolean;
 }): RequestHandler {
-  const { name, max, windowSeconds, key = (req) => req.ip ?? 'unknown' } = options;
+  const { name, max, windowSeconds, key = (req) => clientKey(req.ip), failClosed = false } = options;
   return async (req: Request, res: Response, next: NextFunction) => {
     if (!isProduction && process.env.RATE_LIMITS === 'off') return next();
     const now = Math.floor(Date.now() / 1000);
@@ -49,8 +68,12 @@ export function rateLimit(options: {
         return;
       }
     } catch (err) {
-      // Fail open: a limiter fault must not take the game down
-      console.error('Rate limit error:', (err as Error).message);
+      console.error('Rate limit error:', describeDbError(err));
+      if (failClosed) {
+        res.set('Retry-After', '5').status(503).json({ error: 'The service is busy. Try again shortly.' });
+        return;
+      }
+      // Otherwise fail open: a limiter fault must not take the game down
     }
     next();
   };

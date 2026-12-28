@@ -4,6 +4,7 @@ import { requireAuth } from '../../middleware/auth.js';
 import { GameResultRow } from './types.js';
 import { scoreLimit } from '../../middleware/rateLimit.js';
 import { parseScaleRounds, submissionId } from '../../validate.js';
+import { invalidateBoards } from '../../cache.js';
 
 const router = Router();
 
@@ -46,6 +47,7 @@ router.post(['/', '/scale-guess'], requireAuth, scoreLimit, async (req: Request,
       saved = rows[0] ?? (await findSaved()).rows[0];
     }
 
+    await invalidateBoards('scale');
     res.status(201).json({ success: true, result: saved });
   } catch (err: unknown) {
     console.error('Save score error:', err);

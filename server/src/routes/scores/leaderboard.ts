@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import pool from '../../db.js';
 import { LeaderboardEntryRow } from './types.js';
+import { allowCdnCache, cachedBoard } from '../../cache.js';
 
 const router = Router();
 
@@ -19,7 +20,7 @@ const router = Router();
  */
 router.get('/leaderboard', async (_req: Request, res: Response): Promise<void> => {
   try {
-    const { rows } = await pool.query<LeaderboardEntryRow>(
+    const leaderboard = await cachedBoard('scale', 10, async () => (await pool.query<LeaderboardEntryRow>(
       `WITH ranked_scores AS (
          SELECT
            gr.id,
@@ -61,9 +62,10 @@ router.get('/leaderboard', async (_req: Request, res: Response): Promise<void> =
        WHERE rank_per_user = 1
        ORDER BY total_score DESC, average_error ASC, elapsed_ms ASC, completed_at ASC
        LIMIT 10;`,
-    );
+    )).rows);
 
-    res.status(200).json({ leaderboard: rows });
+    allowCdnCache(res);
+    res.status(200).json({ leaderboard });
   } catch (err: unknown) {
     console.error('Get leaderboard error:', err);
     res.status(500).json({ error: 'Failed to fetch leaderboard.' });

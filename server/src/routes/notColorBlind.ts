@@ -7,6 +7,7 @@ import {
 import { requireAuth } from '../middleware/auth.js';
 import { scoreLimit } from '../middleware/rateLimit.js';
 import { canViewHistory } from '../privacy.js';
+import { allowCdnCache, cachedBoard, invalidateBoards } from '../cache.js';
 import { parseColorRounds, queryLimit, submissionId } from '../validate.js';
 
 const router = Router();
@@ -31,6 +32,7 @@ router.post('/', requireAuth, scoreLimit, async (req: Request, res: Response): P
       submissionId: submissionId(req.body?.submissionId),
     });
 
+    await invalidateBoards('color');
     res.status(201).json({
       success: true,
       scoreRecord,
@@ -48,7 +50,8 @@ router.post('/', requireAuth, scoreLimit, async (req: Request, res: Response): P
 router.get('/leaderboard', async (req: Request, res: Response): Promise<void> => {
   try {
     const limit = queryLimit(req.query.limit, 50);
-    const leaderboard = await getNotColorBlindLeaderboard(limit);
+    const leaderboard = await cachedBoard('color', limit, () => getNotColorBlindLeaderboard(limit));
+    allowCdnCache(res);
 
     res.status(200).json({
       success: true,
