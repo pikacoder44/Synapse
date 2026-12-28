@@ -1277,19 +1277,9 @@ html.lenis body {
 }
 
 .footer-mark {
+  display: block;
   margin-top: 40px;
-  margin-bottom: -0.13em;
-  text-align: center;
-  font-family: var(--font-display);
-  font-weight: 850;
-  font-stretch: 130%;
-  font-size: 14.7vw;
-  line-height: 0.9;
-  letter-spacing: -0.02em;
-  text-transform: uppercase;
-  white-space: nowrap;
   color: var(--tangerine);
-  user-select: none;
 }
 
 /* ── Route wipe: covers in 180 ms, uncovers in 240 ms ── */

@@ -1,4 +1,9 @@
-# 🧠 Synapse — Multi-game platform to train and benchmark your cognitive skills
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="public/assets/brand/synapse-logo.svg">
+  <img src="public/assets/brand/synapse-logo-light.svg" alt="Synapse" height="48">
+</picture>
+
+# Synapse — Multi-game platform to train and benchmark your cognitive skills
 
 > **Live Application:** [synapse.vercel.app](https://synapse.vercel.app)  
 > **Developer:** Syed Muhammad Hashir Ali ([hashir.dev](https://hashir-dev-delta.vercel.app/))

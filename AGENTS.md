@@ -57,8 +57,10 @@ Each game in Synapse is structured to be modular and self-contained:
 ├── .claude/                   # Claude Code integration files and skills symlinks
 ├── public/                    # Static assets served as-is by Vite (silhouettes, fonts, banners)
 │   ├── assets/banners/        # Older game banner artworks
+│   ├── assets/brand/          # Logo files, generated
 │   ├── fonts/                 # anybody.woff2, geist.woff2 and licences
 │   └── silhouettes/           # Zero-padded single-path SVGs + ATTRIBUTION.md
+├── scripts/brand/             # Logo files from src/data/logo.json
 ├── scripts/artwork/           # Blender scenes for the home page images
 ├── scripts/silhouettes/       # Silhouette pipeline: items.json, sources.json, fetch, build/verify
 ├── server/                    # Express backend application
@@ -190,6 +192,13 @@ Every object has thickness. Silhouettes are solid cut-outs, buttons are keys wit
 
 **Banned:** backdrop blur, coloured glows, radial or decorative gradients, blobs, emoji, pulsing decoration, shimmer, nested cards. Hue ramps on colour sliders are data and stay.
 
+#### Logo
+Two cell bodies reaching for each other across a gap: a synapse, and an S. The top half (the signal) is tangerine, the bottom half and the word take the text colour.
+- Geometry lives once, in `src/data/logo.json`. In the app use `Logo`, `LogoMark` or `LogoWord` (`components/common/Logo.tsx`); after changing the geometry run `node scripts/brand/build.mjs`, which writes `public/favicon.svg` and `public/assets/brand/`.
+- The mark is drawn on a 24 unit grid: show it 12, 24 or 48px high for whole-pixel edges. Keep at least 4 units (the gap) clear around it.
+- On light backgrounds use the `-light` files (darker orange, 3.7:1); in one colour use `-mono`. In the neutral room it turns grey by itself.
+- The word is drawn, not typed: never set "Synapse" in Anybody as a logo. No gradient, outline, shadow or rotation.
+
 #### Type
 Anybody (variable weight and width, OFL) for display; Geist (variable, OFL) for UI and body, with tabular figures. Use the classes, not ad-hoc sizes.
 
@@ -202,7 +211,7 @@ Anybody (variable weight and width, OFL) for display; Geist (variable, OFL) for 
 | `.type-body` / `.type-ui` / `.type-caption` | Text, controls and tables, labels |
 | `.score-xl` / `.score-lg` / `.value` | One per result screen, secondary numbers, inline measurements |
 
-Animated digits go through `<Counter>` (fixed-width cells, final value for screen readers). Minimum text 13px (12px in the footer), inputs 16px, sentence case except the header wordmark.
+Animated digits go through `<Counter>` (fixed-width cells, final value for screen readers). Minimum text 13px (12px in the footer), inputs 16px, sentence case.
 
 #### Colour
 Tokens live in `src/styles.css`. The theme is neutral charcoal: no purple or aubergine anywhere, no tinted shadows. Depth comes from layered surfaces, fine borders and solid near-black extrusion.
@@ -218,7 +227,7 @@ Tokens live in `src/styles.css`. The theme is neutral charcoal: no purple or aub
 | `--input` | `#747884` | Control borders (3:1) |
 | `--foreground` / `--soft` / `--muted-foreground` | `#f5f3ee` / `#a5a7af` / `#989ba5` | Text. Muted is lighter than `#777b85`, which fails 4.5:1 |
 
-Accents (OKLCH): `--tangerine`, `--lime`, `--cyan`, `--coral`, `--blue`. Also `--primary`, `--edge`, `--backdrop`, `--board-grid`. Use tokens, never hex in components (`index.html`, `favicon.svg` and the credits template repeat `--background`; the artwork scenes repeat the palette), and never dim text with opacity. Hue ramps on colour controls are data.
+Accents (OKLCH): `--tangerine`, `--lime`, `--cyan`, `--coral`, `--blue`. Also `--primary`, `--edge`, `--backdrop`, `--board-grid`. Use tokens, never hex in components (`index.html`, `scripts/brand/build.mjs` and the credits template repeat `--background`; the artwork scenes repeat the palette), and never dim text with opacity. Hue ramps on colour controls are data.
 - `[data-game="not-color-blind"]` is a **neutral room**: zero chroma everywhere, header, footer and dialogs included (`:root:has(main[data-game="not-color-blind"])`), because colour judgement needs it. Guess is dashed, truth is solid, so they differ without hue.
 - Silhouettes shown outside the board are CSS masks (`Shape`) so they take a token colour on any surface.
 

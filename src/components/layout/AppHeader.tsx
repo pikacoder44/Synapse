@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { SPRING } from "@/motion/tokens";
 import { useAuth } from "@/context/AuthContext";
 import { Dialog } from "@/components/common/Dialog";
+import { Logo } from "@/components/common/Logo";
 import { PlayerAvatar } from "@/components/common/PlayerAvatar";
 import type { AppRoute } from "@/App";
 
@@ -14,17 +15,6 @@ interface AppHeaderProps {
   onRegister: () => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
-}
-
-function Wordmark() {
-  return (
-    <span className="flex items-center gap-2.5 font-display text-[20px] font-[850] [font-stretch:130%] tracking-[-0.01em] uppercase">
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" className="text-tangerine" aria-hidden="true">
-        <path d="M0 5h2v8H0zM4 3h2v12H4zM8 0h2v18H8zM12 3h2v12h-2zM16 5h2v8h-2z" />
-      </svg>
-      Synapse
-    </span>
-  );
 }
 
 function SearchField({
@@ -145,7 +135,8 @@ export function AppHeader({
         aria-label="Synapse home"
         className="h-11 shrink-0"
       >
-        <Wordmark />
+        {/* mt-px: the header border would leave it on a half pixel */}
+        <Logo className="h-6 w-auto mt-px" />
       </button>
 
       <nav aria-label="Main" className="hidden lg:flex items-center gap-2">

@@ -1,3 +1,4 @@
+import { LogoWord } from "@/components/common/Logo";
 import { AUTHOR_LINKS } from "@/components/layout/authorLinks";
 import { LAUNCHER_GAMES } from "./launcherData";
 import { RouteLink, type Navigate } from "./RouteLink";
@@ -48,7 +49,7 @@ export function HomeFooter({ onNavigate }: { onNavigate: Navigate }) {
           <p className="min-h-11 flex items-center text-soft">Synapse 2026</p>
         </div>
       </div>
-      <p aria-hidden="true" translate="no" className="footer-mark">Synapse</p>
+      <LogoWord className="wrap footer-mark" />
     </footer>
   );
 }
