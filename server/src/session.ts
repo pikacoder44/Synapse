@@ -16,6 +16,9 @@ export interface JwtPayload {
   ver?: number;
 }
 
+/** One key per use, all from JWT_SECRET. */
+const derivedKey = (use: string) => crypto.createHmac('sha256', getJwtSecret()).update(use).digest();
+
 export function signToken(userId: number, username: string, version = 0, lifetimeSeconds?: number): string {
   const expiresIn = lifetimeSeconds ?? (process.env.JWT_EXPIRES_IN ?? '7d') as jwt.SignOptions['expiresIn'];
   return jwt.sign({ userId, username, ver: version }, getJwtSecret(), { expiresIn, algorithm: 'HS256', jwtid: crypto.randomUUID() });
@@ -49,12 +52,39 @@ export function endSessionCookie(req: Request, res: Response): void {
   res.clearCookie(SESSION_COOKIE, cookieOptions(req));
 }
 
-export function readCookieToken(req: Request): string | null {
+function readCookie(req: Request, wanted: string): string | null {
   for (const part of (req.headers.cookie ?? '').split(';')) {
     const [name, ...value] = part.trim().split('=');
-    if (name === SESSION_COOKIE) return value.join('=') || null;
+    if (name === wanted) return value.join('=') || null;
   }
   return null;
+}
+
+export const readCookieToken = (req: Request) => readCookie(req, SESSION_COOKIE);
+
+/*
+ * A browser that has proved this account's password (or recovery key) before. It signs nobody in: it
+ * only lets sign-in count that browser's attempts apart from strangers', who can use up the account's
+ * shared allowance. Survives sign-out, ends when the password changes.
+ */
+const DEVICE_COOKIE = 'synapse_device';
+const DEVICE_SECONDS = 180 * 86400;
+const deviceMac = (body: string) => crypto.createHmac('sha256', derivedKey('synapse-device-v1')).update(body).digest('base64url');
+
+export function rememberDevice(req: Request, res: Response, user: { id: number; session_version?: number | null }): void {
+  const expires = Math.floor(Date.now() / 1000) + DEVICE_SECONDS;
+  const body = `${user.id}.${user.session_version ?? 0}.${crypto.randomBytes(16).toString('base64url')}.${expires}`;
+  res.cookie(DEVICE_COOKIE, `${body}.${deviceMac(body)}`, { ...cookieOptions(req), path: '/api/auth', maxAge: DEVICE_SECONDS * 1000 });
+}
+
+/** null unless this server issued it and it has not expired. */
+export function readDevice(req: Request): { userId: number; version: number; id: string } | null {
+  const [userId, version, id, expires, mac, ...rest] = (readCookie(req, DEVICE_COOKIE) ?? '').split('.');
+  if (!mac || rest.length) return null;
+  const given = Buffer.from(mac);
+  const wanted = Buffer.from(deviceMac(`${userId}.${version}.${id}.${expires}`));
+  if (given.length !== wanted.length || !crypto.timingSafeEqual(given, wanted)) return null;
+  return Number(expires) * 1000 > Date.now() ? { userId: Number(userId), version: Number(version), id } : null;
 }
 
 const hashToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex');

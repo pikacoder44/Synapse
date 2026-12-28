@@ -8,11 +8,10 @@ import { Router, Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import pool from "../../db.js";
 import { UserRow } from "./utils.js";
-import { startSession } from "../../session.js";
+import { rememberDevice, startSession } from "../../session.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import { passwordProblem } from "../../validate.js";
-import { accountKey } from "../../limitKeys.js";
 
 const router = Router();
 
@@ -20,14 +19,13 @@ const router = Router();
 const hashKey = (key: string) =>
   crypto.createHash("sha256").update(key.toLowerCase().replace(/[\s-]/g, "")).digest("hex");
 
-const resetName = (req: Request) => accountKey(req.body?.username);
 const limits = { windowSeconds: 900, failClosed: true };
-// A stolen session must not get unlimited guesses at the current password
-const ownLimit = rateLimit({ name: "password", max: 10, ...limits, key: (req) => String(req.user?.userId ?? req.ip) });
-const resetLimits = [
-  rateLimit({ name: "reset-ip", max: 10, ...limits }),
-  rateLimit({ name: "reset-account", max: 10, ...limits, key: resetName }),
-];
+// A stolen session must not get unlimited guesses at the current password. Counted per session, so
+// it cannot use up the owner's own, who needs it to change the password and end the stolen one
+const ownLimit = rateLimit({ name: "password", max: 10, ...limits, key: (req) => req.user?.jti ?? String(req.user?.userId ?? req.ip) });
+// By address only. A 128 bit key cannot be guessed, and a count per account would let anyone block
+// its owner's recovery, which is also the way back in when strangers use up the sign-in allowance
+const resetLimit = rateLimit({ name: "reset-ip", max: 10, ...limits });
 
 /** The signed-in user, once the current password is proved. Otherwise answers and returns null. */
 async function proveCurrent(req: Request, res: Response): Promise<UserRow | null> {
@@ -69,6 +67,7 @@ router.post("/password", requireAuth, ownLimit, async (req: Request, res: Respon
     return;
   }
   startSession(req, res, rows[0]);
+  rememberDevice(req, res, rows[0]);
   res.status(204).end();
 });
 
@@ -88,8 +87,8 @@ router.post("/password/recovery-key", requireAuth, ownLimit, async (req: Request
   res.status(201).json({ recoveryKey });
 });
 
-/** Body: { username, recoveryKey, newPassword }. Signs nobody in. Every failure to match reads the same. */
-router.post("/password/reset", ...resetLimits, async (req: Request, res: Response): Promise<void> => {
+/** Body: { username, recoveryKey, newPassword }. Signs nobody in (the device cookie is not a session). Every failure to match reads the same. */
+router.post("/password/reset", resetLimit, async (req: Request, res: Response): Promise<void> => {
   const { username, recoveryKey, newPassword } = req.body ?? {};
   if (typeof username !== "string" || typeof recoveryKey !== "string") {
     res.status(400).json({ error: "Username and recovery key are required." });
@@ -104,15 +103,16 @@ router.post("/password/reset", ...resetLimits, async (req: Request, res: Respons
   // Hashed before the lookup, so a miss takes as long as a hit
   const hashed = await bcrypt.hash(newPassword, 12);
   // One statement checks and spends the key, so it cannot be used twice at once
-  const { rows } = await pool.query(
+  const { rows } = await pool.query<UserRow>(
     `UPDATE users SET password = $1, recovery_key_hash = NULL, session_version = session_version + 1, updated_at = NOW()
-     WHERE LOWER(username) = LOWER($2) AND recovery_key_hash = $3 AND password IS NOT NULL RETURNING id`,
+     WHERE LOWER(username) = LOWER($2) AND recovery_key_hash = $3 AND password IS NOT NULL RETURNING id, session_version`,
     [hashed, username.trim(), hashKey(recoveryKey)],
   );
   if (!rows[0]) {
     res.status(400).json({ error: "That username and recovery key do not match." });
     return;
   }
+  rememberDevice(req, res, rows[0]);
   res.status(204).end();
 });
 

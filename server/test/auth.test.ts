@@ -48,12 +48,12 @@ test.after(async () => {
 
 // Each request comes from its own address unless a test fixes one, so only account limits add up
 let host = 0;
-async function call(path: string, body?: unknown, cookie?: string) {
+async function call(path: string, body?: unknown, cookie?: string, ip?: string) {
   const res = await fetch(base + path, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
       'x-synapse-csrf': '1',
-      'x-forwarded-for': `10.${(host >> 8) & 255}.${host++ & 255}.1`,
+      'x-forwarded-for': ip ?? `10.${(host >> 8) & 255}.${host++ & 255}.1`,
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       ...(cookie ? { cookie } : {}),
     },
@@ -64,7 +64,8 @@ async function call(path: string, body?: unknown, cookie?: string) {
   return {
     status: res.status,
     location: res.headers.get('location'),
-    cookie: res.headers.get('set-cookie')?.split(';')[0],
+    cookie: res.headers.getSetCookie().find((c) => !c.startsWith('synapse_device='))?.split(';')[0],
+    device: res.headers.getSetCookie().find((c) => c.startsWith('synapse_device='))?.split(';')[0],
     json: text.startsWith('{') ? JSON.parse(text) : null,
   };
 }
@@ -73,7 +74,7 @@ async function register(name: string) {
   const username = `${name}_${run}`;
   const r = await call('/register', { username, password: PASSWORD });
   assert.equal(r.status, 201, JSON.stringify(r.json));
-  return { username, cookie: r.cookie!, user: r.json.user };
+  return { username, cookie: r.cookie!, device: r.device!, user: r.json.user };
 }
 
 /** Limits count in fixed 15 minute windows: a run that straddles two would miscount. */
@@ -177,7 +178,7 @@ test('a recovery key resets the password once, even when used twice at once', as
   const typed = key.toUpperCase().replace(/-/g, ' ');
   const both = await Promise.all([reset(user.username.toUpperCase(), typed), reset(user.username, key)]);
   assert.deepEqual(both.map((r) => r.status).sort(), [204, 400]);
-  assert.ok(both.every((r) => !r.cookie));
+  assert.ok(both.every((r) => !r.cookie?.startsWith('synapse_session=')));
   assert.equal((await call('/me', undefined, user.cookie)).status, 401);
   assert.equal((await login(user.username, NEXT)).status, 200);
   assert.equal((await reset(user.username, key)).status, 400);
@@ -191,14 +192,69 @@ test('a password change drops the recovery key', async () => {
   assert.equal(r.status, 400);
 });
 
-test('reset attempts are limited per account', async () => {
+const reset = (username: string, recoveryKey: string, ip?: string) =>
+  call('/password/reset', { username, recoveryKey, newPassword: NEXT }, undefined, ip);
+
+test('reset attempts are limited per address, so nobody can block another player\'s recovery', async () => {
   await awayFromWindowEdge();
+  const user = await register('unblockable');
+  const { json } = await call('/password/recovery-key', { currentPassword: PASSWORD }, user.cookie);
   const statuses: number[] = [];
-  for (let i = 0; i < 11; i++) {
-    statuses.push((await call('/password/reset', { username: `guess_${run}`, recoveryKey: 'x', newPassword: NEXT })).status);
-  }
-  assert.equal(statuses[9], 400);
-  assert.equal(statuses[10], 429, statuses.join());
+  // Unused by any earlier run: counts outlive a run in PostgreSQL
+  const attacker = `172.16.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`;
+  for (let i = 0; i < 11; i++) statuses.push((await reset(user.username, 'x', attacker)).status);
+  assert.deepEqual([statuses[9], statuses[10]], [400, 429], statuses.join());
+  for (let i = 0; i < 20; i++) await reset(user.username, 'x');
+  assert.equal((await reset(user.username, json.recoveryKey)).status, 204);
+});
+
+test('a new recovery key replaces the old one', async () => {
+  const user = await register('replace');
+  const make = async () => (await call('/password/recovery-key', { currentPassword: PASSWORD }, user.cookie)).json.recoveryKey as string;
+  const [old, current] = [await make(), await make()];
+  assert.equal((await reset(user.username, old)).status, 400);
+  assert.equal((await reset(user.username, current)).status, 204);
+});
+
+/** Thirty strangers' addresses, all at once, then one more. */
+async function exhaust(username: string) {
+  const burst = await Promise.all(Array.from({ length: 40 }, () => login(username, 'wrong password!')));
+  assert.equal(burst.filter((r) => r.status === 401).length, 30, 'concurrent attempts get no extra guesses');
+  assert.equal(burst.filter((r) => r.status === 429).length, 10);
+}
+
+test('a distributed attack does not lock out a browser that has signed in before', async () => {
+  await awayFromWindowEdge();
+  const victim = await register('victim');
+  const bystander = await register('bystander');
+  await exhaust(victim.username);
+  assert.equal((await login(victim.username, PASSWORD)).status, 429, 'an unknown browser waits');
+
+  assert.ok(victim.device, 'registration remembers the browser');
+  const back = await call('/login', { username: victim.username.toUpperCase(), password: PASSWORD }, victim.device);
+  assert.equal(back.status, 200);
+  // A cookie for another account, or a made-up one, is a stranger's
+  assert.equal((await call('/login', { username: victim.username, password: PASSWORD }, bystander.device)).status, 429);
+  const forged = victim.device.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A'));
+  assert.equal((await call('/login', { username: victim.username, password: PASSWORD }, forged)).status, 429);
+  // Nor is it a session
+  assert.equal((await call('/me', undefined, victim.device.replace('synapse_device', 'synapse_session'))).status, 401);
+
+  // The known browser has its own, smaller allowance (one used above)
+  const statuses: number[] = [];
+  for (let i = 0; i < 10; i++) statuses.push((await call('/login', { username: victim.username, password: 'wrong password!' }, victim.device)).status);
+  assert.deepEqual([statuses[8], statuses[9]], [401, 429], statuses.join());
+});
+
+test('recovery lets a new browser back in during an attack, and a password change forgets old browsers', async () => {
+  await awayFromWindowEdge();
+  const user = await register('rescued');
+  const { json } = await call('/password/recovery-key', { currentPassword: PASSWORD }, user.cookie);
+  await exhaust(user.username);
+  const done = await reset(user.username, json.recoveryKey);
+  assert.equal(done.status, 204);
+  assert.equal((await call('/login', { username: user.username, password: NEXT }, done.device)).status, 200);
+  assert.equal((await call('/login', { username: user.username, password: NEXT }, user.device)).status, 429);
 });
 
 test('github: a refusal returns with its state, and an unconfigured server says so', async () => {

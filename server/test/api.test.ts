@@ -16,7 +16,8 @@ if (db && !['127.0.0.1', 'localhost'].includes(new URL(db).hostname)) {
 }
 
 const run = Date.now().toString(36).slice(-6);
-const SECRET = 'test-secret-test-secret-test-secret';
+// Random: servers started as on Vercel refuse a patterned secret
+const SECRET = randomBytes(32).toString('hex');
 const PASSWORD = randomBytes(12).toString('base64url'); // throwaway, new on every run
 const servers: ChildProcess[] = [];
 

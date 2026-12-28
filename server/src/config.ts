@@ -10,9 +10,17 @@ export const isProduction = process.env.NODE_ENV === 'production' || Boolean(pro
 
 const DEV_SECRET = 'synapse-development-only-jwt-secret';
 
+/** Short, the .env.example placeholder, or visibly patterned. A random 32 characters passes. */
+const isWeak = (s: string) =>
+  s.trim().length < 32 || s === DEV_SECRET || /your-|change[-_ ]?me|placeholder/i.test(s) ||
+  new Set(s).size < 8 || /^(.+?)\1+$/s.test(s);
+
 export function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET;
-  if (secret && !secret.startsWith('your-')) return secret;
-  if (isProduction) throw new Error('JWT_SECRET must be set in production.');
-  return DEV_SECRET;
+  if (isProduction) {
+    // Never the value in the message: it ends up in deployment logs
+    if (!secret || isWeak(secret)) throw new Error('JWT_SECRET must be set in production to at least 32 random characters.');
+    return secret;
+  }
+  return secret && !secret.startsWith('your-') ? secret : DEV_SECRET;
 }

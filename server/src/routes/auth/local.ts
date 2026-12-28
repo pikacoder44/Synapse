@@ -1,8 +1,8 @@
-import { Router, Request, Response } from "express";
+import { Router, Request, Response, NextFunction } from "express";
 import bcrypt from "bcryptjs";
 import pool from "../../db.js";
 import { UserRow, publicUser, isHttpUrl } from "./utils.js";
-import { endSessionCookie, revokeToken, startSession } from "../../session.js";
+import { endSessionCookie, readDevice, rememberDevice, revokeToken, startSession } from "../../session.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import { accountKey, clientKey } from "../../limitKeys.js";
 import { passwordProblem } from "../../validate.js";
@@ -13,13 +13,35 @@ const router = Router();
 
 const loginName = (req: Request) => accountKey(req.body?.username);
 const registerLimit = rateLimit({ name: "register", max: 10, windowSeconds: 3600 });
-// Per address and account, per address alone against spraying many names, then per account
-// against many addresses. That one comes last, so a blocked address spends none of its budget
+// Per address and account, then per address alone against spraying many names. Both come first, so
+// a blocked address spends nothing of the account's allowance
 const loginLimits = [
   rateLimit({ name: "login", max: 10, windowSeconds: 900, key: (req) => `${clientKey(req.ip)}:${loginName(req)}` }),
   rateLimit({ name: "login-ip", max: 60, windowSeconds: 900 }),
-  rateLimit({ name: "login-account", max: 30, windowSeconds: 900, key: loginName, failClosed: true }),
+  accountLimit,
 ];
+// Against many addresses: one allowance per account for browsers it does not know. Anyone can use it
+// up, so a browser that has signed in to the account before is counted on its own instead
+const strangerLimit = rateLimit({ name: "login-account", max: 30, windowSeconds: 900, key: loginName, failClosed: true });
+const deviceLimit = rateLimit({ name: "login-device", max: 10, windowSeconds: 900, key: (req) => readDevice(req)!.id, failClosed: true });
+
+async function findUser(identifier: string): Promise<UserRow | undefined> {
+  const { rows } = await pool.query<UserRow>(
+    `SELECT * FROM users
+     WHERE LOWER(username) = LOWER($1)
+        OR (email IS NOT NULL AND LOWER(email) = LOWER($1))`,
+    [identifier.trim()],
+  );
+  return rows[0];
+}
+
+async function accountLimit(req: Request, res: Response, next: NextFunction) {
+  const device = readDevice(req);
+  const name: unknown = req.body?.username;
+  const user = device && typeof name === "string" ? await findUser(name) : undefined;
+  const known = !!user && user.id === device!.userId && (user.session_version ?? 0) === device!.version;
+  return (known ? deviceLimit : strangerLimit)(req, res, next);
+}
 // Compared against when there is no account, so both cases take the same time
 const NO_USER_HASH = bcrypt.hashSync("no-such-user", 12);
 
@@ -86,6 +108,7 @@ router.post("/register", registerLimit, async (req: Request, res: Response): Pro
 
     const newUser = rows[0];
     startSession(req, res, newUser);
+    rememberDevice(req, res, newUser);
     res.status(201).json({ user: publicUser(newUser) });
   } catch (err: unknown) {
     const errObj = err as {
@@ -125,15 +148,7 @@ router.post("/login", ...loginLimits, async (req: Request, res: Response): Promi
     return;
   }
 
-  const queryIdentifier = username.trim();
-
-  const { rows } = await pool.query<UserRow>(
-    `SELECT * FROM users
-     WHERE LOWER(username) = LOWER($1)
-        OR (email IS NOT NULL AND LOWER(email) = LOWER($1))`,
-    [queryIdentifier],
-  );
-  const user = rows[0] as UserRow | undefined;
+  const user = await findUser(username);
 
   // An unknown name and a Google or GitHub account take the same path and the same time as a wrong
   // password, and get the same answer: none of the three is revealed
@@ -147,6 +162,7 @@ router.post("/login", ...loginLimits, async (req: Request, res: Response): Promi
   }
 
   startSession(req, res, user);
+  rememberDevice(req, res, user);
   res.status(200).json({ user: publicUser(user) });
 });
 
