@@ -357,7 +357,9 @@ Keep instructions, labels and status messages short, confident and direct. No ex
 - **Same origin:** the client and `/api` must share an origin (Vercel rewrite, Vite proxy).
 - **Rate limits:** `middleware/rateLimit.ts`, counted in the database. Add one to any new write or expensive route.
 - **Score integrity:** the server computes every score from round data and validates it in `server/src/validate.ts`. Game data still originates in the browser, so results are plausible, not proven. After changing ScaleGuess objects run `node scripts/scale-truth.mjs`.
-- **Production** (`NODE_ENV=production` or Vercel) refuses to start without `JWT_SECRET` and `DATABASE_URL`.
+- **Production** (`NODE_ENV=production` or Vercel) refuses to start without `DATABASE_URL` and a `JWT_SECRET` of at least 32 random characters.
+- **Sign-in throttling:** a browser that has signed in to the account before (`synapse_device` cookie) is counted apart from strangers, so strangers cannot lock it out.
+- **Leaderboard privacy:** boards and ranks list only existing accounts with history not hidden, decided by account id, never by name.
 - **Errors:** never return database or provider messages to clients.
 - **Avatar changes:** a request that changes `avatarUrl` must send `previousAvatarUrl`, the picture it replaces (`null` if there is none). If it is missing or out of date the answer is 409.
 - **Avatar storage** (`server/src/avatarStorage.ts`): the server uploads, copies and removes objects in the `avatars` bucket (a picture arrives as a `data:` URL in the profile update, png, jpeg, webp or gif up to 1 MiB); the browser only reads. Server variables: `SUPABASE_URL` (`https://<project-ref>.supabase.co`, with the same origin as `VITE_SUPABASE_URL`; anything else is logged as a configuration error and saving an uploaded picture answers 503; on Vercel, with the key set, a missing `VITE_SUPABASE_URL` is such an error too) and `SUPABASE_SERVICE_ROLE_KEY`. Without them nothing is copied or deleted; production answers 503 to an upload, and development stores the `data:` URL.
