@@ -10,20 +10,33 @@ const memoryHits = new Map<string, { count: number; expires: number }>();
 
 /**
  * Counts live in Redis when configured, else in the database, so the limit holds across instances.
- * If Redis fails the database counts instead. The two are separate counters, so a window in which
- * Redis comes or goes can admit up to `max` extra requests.
+ * If Redis fails the database counts instead. Those are separate counters, and a busy instance can
+ * time Redis out in mid-burst, so a `durable` limit counts every request in the database too and takes
+ * the higher number. Other limits can admit up to `max` extra requests in such a window.
  */
-async function hit(key: string, windowStart: number, expires: number): Promise<number> {
+async function hit(key: string, windowStart: number, expires: number, durable: boolean): Promise<number> {
+  let shared = 0;
   if (redis) {
     try {
       const id = redisKey(`rl:${key}:${windowStart}`);
       // One transaction, so a counter is never left without an expiry
-      const [count] = await redis.multi().incr(id).expire(id, expires - windowStart).exec<[number, number]>();
-      return count;
+      [shared] = await redis.multi().incr(id).expire(id, expires - windowStart).exec<[number, number]>();
+      if (!durable) return shared;
     } catch (err) {
       logRedisError('rate limit', err);
     }
   }
+  try {
+    return Math.max(shared, await countLocally(key, windowStart, expires));
+  } catch (err) {
+    if (!shared) throw err;
+    console.error('Rate limit error:', describeDbError(err));
+    return shared;
+  }
+}
+
+/** The database, or this process's memory when there is none. */
+async function countLocally(key: string, windowStart: number, expires: number): Promise<number> {
   if (isUsingMemoryStore) {
     if (memoryHits.size > 10_000) memoryHits.clear();
     const id = `${key}:${windowStart}`;
@@ -50,7 +63,7 @@ export function rateLimit(options: {
   windowSeconds: number;
   /** Defaults to the client address. */
   key?: (req: Request) => string;
-  /** Answer 503 when no shared counter answers, instead of letting the request through. */
+  /** For auth: counted durably (see `hit`), and 503 when no counter answers instead of passing. */
   failClosed?: boolean;
 }): RequestHandler {
   const { name, max, windowSeconds, key = (req) => clientKey(req.ip), failClosed = false } = options;
@@ -61,7 +74,7 @@ export function rateLimit(options: {
     // Hashed: addresses and usernames are not stored as they are
     const hashed = crypto.createHash('sha256').update(`${name}:${key(req)}`).digest('hex');
     try {
-      const count = await hit(hashed, windowStart, windowStart + windowSeconds);
+      const count = await hit(hashed, windowStart, windowStart + windowSeconds, failClosed);
       if (count > max) {
         res.set('Retry-After', String(windowStart + windowSeconds - now));
         res.status(429).json({ error: 'Too many requests. Wait a few minutes and try again.' });

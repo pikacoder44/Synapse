@@ -26,7 +26,7 @@ const strangerLimit = rateLimit({ name: "login-account", max: 30, windowSeconds:
 const deviceLimit = rateLimit({ name: "login-device", max: 10, windowSeconds: 900, key: (req) => readDevice(req)!.id, failClosed: true });
 // Strangers only, ahead of the shared allowance: one IPv6 allocation takes at most a third of an
 // account's, and cannot walk its /64s to try name after name
-const networkAccountLimit = rateLimit({ name: "login-net-account", max: 10, windowSeconds: 900, key: (req) => `${networkKey(req.ip)}:${loginName(req)}` });
+const networkAccountLimit = rateLimit({ name: "login-net-account", max: 10, windowSeconds: 900, key: (req) => `${networkKey(req.ip)}:${loginName(req)}`, failClosed: true });
 const networkLimit = rateLimit({ name: "login-net", max: 300, windowSeconds: 900, key: (req) => networkKey(req.ip) });
 
 async function findUser(identifier: string): Promise<UserRow | undefined> {

@@ -32,6 +32,12 @@ test.before(async () => {
 });
 test.after(() => { server.closeAllConnections(); server.close(); fake.close(); });
 
+/** Limits count in fixed 15 minute windows: a test that straddles two would miscount. */
+test.beforeEach(async () => {
+  const left = 900_000 - (Date.now() % 900_000);
+  if (left < 60_000) await new Promise((r) => setTimeout(r, left + 500));
+});
+
 async function call(path: string, ip: string, body?: unknown, cookie?: string) {
   const res = await fetch(base + path, {
     method: body ? 'POST' : 'GET',
@@ -77,6 +83,17 @@ test('when Redis fails the database side keeps counting, and nothing opens up', 
   fake.mode = 'error';
   const statuses: number[] = [];
   for (let i = 0; i < 31; i++) statuses.push((await login(user.username, `192.0.2.${i + 1}`)).status);
+  fake.mode = 'ok';
+  assert.deepEqual([statuses[29], statuses[30]], [401, 429], statuses.join());
+});
+
+test('Redis dropping out part way does not restart an account\'s count', async () => {
+  const user = await register('flapping');
+  const statuses: number[] = [];
+  for (let i = 0; i < 31; i++) {
+    fake.mode = i % 3 === 2 ? 'error' : 'ok';
+    statuses.push((await login(user.username, `192.0.2.${i + 51}`)).status);
+  }
   fake.mode = 'ok';
   assert.deepEqual([statuses[29], statuses[30]], [401, 429], statuses.join());
 });

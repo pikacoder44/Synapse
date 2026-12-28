@@ -366,7 +366,7 @@ Keep instructions, labels and status messages short, confident and direct. No ex
 - **WARNING: `SUPABASE_SERVICE_ROLE_KEY` bypasses every Storage and row level security policy.** It stays server-side, is never logged or returned, and must **never** be given a `VITE_` prefix, which would publish it in the client bundle.
 - **Passwords:** new ones are 12 characters or more, at most 72 UTF-8 bytes, not the username or a common one (`passwordProblem` in `server/src/validate.ts`, mirrored in `src/lib/passwordRules.ts`). Sign-in never applies the rule.
 - **Database TLS:** the server certificate is verified; set `DATABASE_CA` (see `server/src/dbTls.ts`).
-- **Redis (optional):** `server/src/redis.ts`. Rate limits use it, fall back to PostgreSQL, and auth limits pass `failClosed`.
+- **Redis (optional):** `server/src/redis.ts`. Rate limits use it, fall back to PostgreSQL, and auth limits pass `failClosed`, which also counts them in the database so a slow Redis cannot restart a count.
 - **Caching:** only the three public leaderboards, in Redis (`server/src/cache.ts`); no HTTP or CDN cache holds them. Call `invalidateBoards` after a change to them. Every other response stays `no-store`; never cache anything that depends on who asks.
 - **Passwords:** `bcryptjs`, 12 rounds. **SQL:** parameterized placeholders only. **Secrets:** never in client bundles or git.
 - **Schema changes:** additive and idempotent only (`initDb` runs on every start).
