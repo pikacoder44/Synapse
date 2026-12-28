@@ -59,7 +59,7 @@ export function CategoryModal({
         className="min-h-0 overflow-y-auto border-y grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 gap-2 sm:gap-3 p-3 sm:p-4"
         data-lenis-prevent
       >
-        {rows.map((cat, i) => {
+        {rows.map((cat) => {
           const isSelected = selectedCategory === cat.id;
           return (
             <button
@@ -72,13 +72,12 @@ export function CategoryModal({
                 onSelectCategory(cat.id);
                 onClose();
               }}
-              style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}
-              className="tile anim-rise group flex flex-col text-left p-3"
+              className="tile group flex flex-col text-left p-3"
             >
               <span className="relative block h-16 sm:h-24 border-b-2 border-current/40">
                 <Shape
                   id={CATEGORY_ART[cat.id ?? ""] ?? "trex"}
-                  className="absolute inset-0 transition-transform duration-200 origin-bottom group-hover:scale-110"
+                  className="absolute inset-0 transition-transform duration-(--dur-fast) origin-bottom group-hover:scale-110"
                 />
               </span>
               <span className="type-ui font-semibold block mt-2 leading-tight">{cat.name}</span>

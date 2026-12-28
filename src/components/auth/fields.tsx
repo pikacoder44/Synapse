@@ -3,7 +3,7 @@ import { Eye, EyeOff } from "lucide-react";
 export function FieldError({ id, text }: { id: string; text?: string }) {
   if (!text) return null;
   return (
-    <p id={id} role="alert" className="anim-slide-l mt-1.5 text-[13px] text-destructive">
+    <p id={id} role="alert" className="content-in mt-1.5 text-[13px] text-destructive">
       {text}
     </p>
   );

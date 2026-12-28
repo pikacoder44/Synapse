@@ -492,6 +492,8 @@ export function NotColorBlindGame({
         open={phase === "IDLE"}
         onClose={() => onBackToHome?.()}
         labelledBy="not-color-blind-modal-title"
+        // The colour to memorise shows at once
+        instantExit
         className="w-[min(100vw-32px,420px)]"
       >
         {/* Two near-matching halves slide together: the whole game in one picture */}
@@ -543,8 +545,8 @@ export function NotColorBlindGame({
           {/* Drains with the countdown; nothing else touches the swatch */}
           <span
             aria-hidden="true"
-            className="absolute left-0 bottom-0 h-2 bg-current"
-            style={{ width: `${(memorizeRemainingMs / MEMORIZE_DURATION_MS) * 100}%` }}
+            className="absolute inset-x-0 bottom-0 h-2 bg-current origin-left"
+            style={{ transform: `scaleX(${memorizeRemainingMs / MEMORIZE_DURATION_MS})` }}
           />
         </div>
       )}
@@ -755,14 +757,14 @@ function RoundReveal({
               style={{ transitionDelay: skipped ? "0ms" : `${i * 90}ms` }}
             >
               <dt className="type-caption">{c.label}</dt>
-              <dd className="relative h-3 bg-secondary rounded-sm" aria-hidden="true">
+              <dd className="@container relative h-3 bg-secondary rounded-sm" aria-hidden="true">
                 <span
                   className="absolute -inset-y-1 w-1 -ml-0.5 border border-dashed border-foreground"
                   style={{ left: `${(yours[c.key] / c.max) * 100}%` }}
                 />
                 <span
-                  className="absolute -inset-y-1.5 w-1.5 -ml-[3px] bg-foreground transition-[left] duration-500 ease-out"
-                  style={{ left: `${((stage >= 3 ? original : yours)[c.key] / c.max) * 100}%` }}
+                  className="absolute -inset-y-1.5 left-0 w-1.5 -ml-[3px] bg-foreground transition-transform duration-(--dur-slow) ease-(--ease-out)"
+                  style={{ transform: `translateX(${((stage >= 3 ? original : yours)[c.key] / c.max) * 100}cqw)` }}
                 />
               </dd>
               <dd className="value text-sm whitespace-nowrap text-right">

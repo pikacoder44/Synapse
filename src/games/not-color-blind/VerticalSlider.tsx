@@ -125,7 +125,7 @@ export function VerticalSlider({
         style={{ background: gradient }}
       />
       <div
-        className="absolute left-1/2 -translate-x-1/2 w-11 h-11 rounded-full bg-white border-2 border-black pointer-events-none shadow-[0_5px_0_oklch(0.55_0_0)] transition-[scale] duration-100 group-active:scale-x-115 group-active:scale-y-85 group-active:shadow-[0_2px_0_oklch(0.55_0_0)]"
+        className="absolute left-1/2 -translate-x-1/2 w-11 h-11 rounded-full bg-white border-2 border-black pointer-events-none shadow-[0_5px_0_oklch(0.55_0_0)] transition-[scale] duration-(--dur-press) group-active:scale-x-115 group-active:scale-y-85 group-active:shadow-[0_2px_0_oklch(0.55_0_0)]"
         style={{ bottom: bottomStyle }}
       />
     </div>

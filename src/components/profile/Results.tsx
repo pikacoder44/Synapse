@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Counter } from "@/motion/Counter";
 
 export interface Stat {
   label: string;
@@ -7,6 +6,8 @@ export interface Stat {
   value: number | null | undefined;
   unit?: string;
   note?: string;
+  /** On its way. */
+  loading?: boolean;
   /** Edge colour of the game the number belongs to. */
   color?: string;
 }
@@ -15,19 +16,21 @@ export interface Stat {
 export function StatRow({ stats }: { stats: Stat[] }) {
   return (
     <dl className={`grid gap-4 pr-1.5 ${stats.length === 4 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3 max-sm:[&>div:first-child]:col-span-2"}`}>
-      {stats.map((s, i) => (
+      {stats.map((s) => (
         <div
           key={s.label}
-          className="slab anim-drop p-4 max-sm:p-3 min-w-0"
-          style={{ borderTop: `8px solid ${s.color ?? "var(--blue)"}`, animationDelay: `${i * 60}ms` }}
+          className="slab p-4 max-sm:p-3 min-w-0"
+          style={{ borderTop: `8px solid ${s.color ?? "var(--blue)"}` }}
         >
           <dt className="type-caption mb-2">{s.label}</dt>
           <dd className="score-lg max-sm:!text-2xl whitespace-nowrap">
-            {s.value ? (
-              <>
-                <Counter value={s.value} />
+            {s.loading ? (
+              <span className="skeleton late inline-block align-middle w-20 h-6" role="status" aria-label="Loading" />
+            ) : s.value ? (
+              <span className="content-in">
+                <span className="tabular-nums">{s.value}</span>
                 {s.unit && <span className="unit text-sm">{s.unit}</span>}
-              </>
+              </span>
             ) : (
               <span className="text-muted-foreground">{s.unit || s.value === null ? "–" : 0}</span>
             )}
@@ -45,20 +48,17 @@ export function HistoryRow({
   score,
   detail,
   completedAt,
-  index = 0,
 }: {
   lead?: ReactNode;
   score: number;
   detail?: ReactNode;
   completedAt: string;
-  index?: number;
 }) {
   return (
     <li
-      className="anim-rise relative flex items-center gap-4 min-h-14 border-b last:border-b-0"
-      style={{ animationDelay: `${Math.min(index, 8) * 40}ms` }}
+      className="relative flex items-center gap-4 min-h-14 border-b last:border-b-0"
     >
-      <span aria-hidden="true" className="draw-x absolute left-0 bottom-0 h-[3px] bg-primary" style={{ width: `${score / 5}%` }} />
+      <span aria-hidden="true" className="absolute left-0 bottom-0 h-[3px] bg-primary" style={{ width: `${score / 5}%` }} />
       {lead}
       <span className="readout text-lg whitespace-nowrap">
         {score}
@@ -73,5 +73,20 @@ export function HistoryRow({
         })}
       </time>
     </li>
+  );
+}
+
+/** Stands where the history rows will. */
+export function HistorySkeleton() {
+  return (
+    <div role="status" aria-label="Loading games" className="late">
+      {Array.from({ length: 4 }, (_, i) => (
+        <div key={i} className="flex items-center gap-4 h-14 border-b last:border-b-0">
+          <span className="skeleton w-20 h-5" />
+          <span className="skeleton w-24 h-4" />
+          <span className="skeleton w-20 h-4 ml-auto" />
+        </div>
+      ))}
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode, type Ref } from "react";
+import { useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import { useSequence } from "@/motion/useSequence";
 import { Counter } from "@/motion/Counter";
 import { DUR } from "@/motion/tokens";
@@ -51,7 +51,7 @@ export function MatchStage({
   // Start the reveal in view: the top of the summary sits just under the header
   const top = useRef<HTMLElement>(null);
   // Braces matter: newer Chrome returns a promise from scrollIntoView, which React would call as cleanup
-  useEffect(() => {
+  useLayoutEffect(() => {
     top.current?.scrollIntoView({ block: "start" });
   }, []);
 

@@ -1,18 +1,15 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef } from "react";
 import { PageSkeleton } from "@/components/common/Skeleton";
 import { Shape } from "@/components/common/Shape";
 import { Loader2 } from "lucide-react";
 import { PlayerAvatar } from "@/components/common/PlayerAvatar";
 import { Tabs } from "@/components/common/Tabs";
 import { PasswordSettings } from "@/components/profile/PasswordSettings";
-import { HistoryRow, StatRow } from "@/components/profile/Results";
+import { HistoryRow, HistorySkeleton, StatRow } from "@/components/profile/Results";
 import { getHumanBenchmarkPersonalBest } from "@/lib/humanBenchmarkApi";
-import { getMyScores, type GameResult, type UserStats } from "@/lib/scoreApi";
-import {
-  getUserNotColorBlindStats,
-  type UserNotColorBlindStats,
-  type NotColorBlindScoreRecord,
-} from "@/lib/notColorBlindApi";
+import { getMyScores } from "@/lib/scoreApi";
+import { useAnswer } from "@/lib/useAnswer";
+import { getUserNotColorBlindStats } from "@/lib/notColorBlindApi";
 import { hsbToCss } from "@/games/not-color-blind/color";
 import { useAuth } from "@/context/AuthContext";
 import { prepareAvatar } from "@/lib/avatarImage";
@@ -45,7 +42,7 @@ export function ProfilePage({ onBack, onOpenLogin }: ProfilePageProps) {
       <main className={PAGE}>
         <div className="slab notch relative overflow-hidden min-h-[60svh] flex flex-col items-center justify-end gap-5 p-8 text-center">
           <div className="floor opacity-70" aria-hidden="true" />
-          <Shape id="human" className="relative w-full h-48 text-primary anim-drop" />
+          <Shape id="human" className="relative w-full h-48 text-primary" />
           <h1 className="relative type-title">Sign in to see your stats</h1>
           <button type="button" onClick={onOpenLogin} className="relative btn btn-primary btn-lg">
             Sign in
@@ -84,37 +81,18 @@ function ProfilePageContent({ user, token, onBack, updateProfile, isSubmitting }
   const [previewUrl, setPreviewUrl] = useState<string | null>(user.avatarUrl || user.profilePicture || null);
   const [urlInput, setUrlInput] = useState("");
   const [showUrlInput, setShowUrlInput] = useState(false);
-  const [recentGames, setRecentGames] = useState<GameResult[]>([]);
-  const [stats, setStats] = useState<UserStats | null>(null);
-  const [colorStats, setColorStats] = useState<UserNotColorBlindStats | null>(null);
-  const [recentColorGames, setRecentColorGames] = useState<NotColorBlindScoreRecord[]>([]);
   const [historyTab, setHistoryTab] = useState<"scaleGuess" | "notColorBlind">("scaleGuess");
   const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [isUploading, setIsUploading] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (!token && !user) return;
-    if (token) {
-      getMyScores()
-        .then((d) => {
-          setRecentGames(d.recentGames);
-          setStats(d.stats);
-        })
-        .catch(() => {
-          /* non-fatal */
-        });
-    }
-    getUserNotColorBlindStats(user?.id ? String(user.id) : user?.username)
-      .then((c) => {
-        setColorStats(c);
-        setRecentColorGames(c.recentScores);
-      })
-      .catch(() => {
-        /* non-fatal */
-      });
-  }, [token, user]);
+  const scores = useAnswer(token && `scores:${token}`, getMyScores);
+  const colors = useAnswer(`color:${user.id}`, () => getUserNotColorBlindStats(String(user.id)));
+  const stats = scores.data?.stats;
+  const recentGames = scores.data?.recentGames ?? [];
+  const colorStats = colors.data;
+  const recentColorGames = colorStats?.recentScores ?? [];
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -210,7 +188,7 @@ function ProfilePageContent({ user, token, onBack, updateProfile, isSubmitting }
     <main className={PAGE}>
       <header className="slab notch relative overflow-hidden flex max-sm:flex-col sm:items-center gap-5 sm:gap-8 p-5 sm:p-8 mb-8">
         <div className="floor opacity-40" aria-hidden="true" />
-        <div className="relative anim-drop">
+        <div className="relative">
           <PlayerAvatar name={user.username} src={previewUrl} size={128} />
           {isUploading && (
             <span className="absolute inset-0 rounded-full bg-black/60 flex items-center justify-center">
@@ -219,7 +197,7 @@ function ProfilePageContent({ user, token, onBack, updateProfile, isSubmitting }
           )}
         </div>
         <div className="relative min-w-0">
-          <h1 className="type-hero !text-[clamp(1.6rem,0.6rem+5vw,4rem)] anim-stretch break-words">{user.name || user.username}</h1>
+          <h1 className="type-hero !text-[clamp(1.6rem,0.6rem+5vw,4rem)] break-words">{user.name || user.username}</h1>
           <p className="type-ui text-soft mt-2">Your profile · @{user.username}</p>
         </div>
       </header>
@@ -230,11 +208,12 @@ function ProfilePageContent({ user, token, onBack, updateProfile, isSubmitting }
           <h2 className="type-heading mb-3">Best results</h2>
           <StatRow
             stats={[
-              { label: "ScaleGuess", value: stats?.bestScore, unit: "/ 500", color: "var(--tangerine)" },
+              { label: "ScaleGuess", value: scores.status === "error" ? null : stats?.bestScore, loading: scores.status === "loading", unit: "/ 500", color: "var(--tangerine)" },
               {
                 label: "Not Color Blind",
                 color: "var(--foreground)",
                 value: colorStats?.bestScore,
+                loading: colors.status === "loading",
                 unit: "/ 500",
                 note: colorStats?.averageAccuracy
                   ? `${colorStats.averageAccuracy} average`
@@ -248,7 +227,8 @@ function ProfilePageContent({ user, token, onBack, updateProfile, isSubmitting }
               },
               {
                 label: "Games played",
-                value: (stats?.gamesPlayed || 0) + (colorStats?.gamesPlayed || 0),
+                value: scores.status === "error" ? null : (stats?.gamesPlayed || 0) + (colorStats?.gamesPlayed || 0),
+                loading: scores.status === "loading" || colors.status === "loading",
               },
             ]}
           />
@@ -271,12 +251,20 @@ function ProfilePageContent({ user, token, onBack, updateProfile, isSubmitting }
             className="border-b"
           >
             {historyTab === "scaleGuess" ? (
-              recentGames.length > 0 ? (
-                <ul>
-                  {recentGames.slice(0, 10).map((g, i) => (
+              scores.status === "loading" ? (
+                <HistorySkeleton />
+              ) : scores.status === "error" ? (
+                <div role="alert" className="content-in flex items-center justify-between gap-4 py-4">
+                  <p className="type-ui">Your ScaleGuess games did not load.</p>
+                  <button type="button" onClick={scores.refresh} aria-busy={scores.refreshing} className="btn btn-secondary min-w-28">
+                    {scores.refreshing ? "Loading…" : "Try again"}
+                  </button>
+                </div>
+              ) : recentGames.length > 0 ? (
+                <ul key="scaleGuess" className="content-in">
+                  {recentGames.slice(0, 10).map((g) => (
                     <HistoryRow
                       key={g.id}
-                      index={i}
                       score={g.total_score}
                       detail={
                         typeof g.average_error === "number" &&
@@ -289,12 +277,13 @@ function ProfilePageContent({ user, token, onBack, updateProfile, isSubmitting }
               ) : (
                 <p className="type-caption py-6">No ScaleGuess games yet.</p>
               )
+            ) : colors.status === "loading" ? (
+              <HistorySkeleton />
             ) : recentColorGames.length > 0 ? (
-              <ul>
-                {recentColorGames.slice(0, 10).map((cg, i) => (
+              <ul key="notColorBlind" className="content-in">
+                {recentColorGames.slice(0, 10).map((cg) => (
                   <HistoryRow
                     key={cg.id}
-                    index={i}
                     lead={
                       <span
                         className="w-9 h-6 rounded-sm overflow-hidden flex shrink-0"
@@ -360,7 +349,7 @@ function ProfilePageContent({ user, token, onBack, updateProfile, isSubmitting }
             </div>
 
             {showUrlInput && (
-              <div className="flex items-center gap-2 mt-4">
+              <div className="content-in flex items-center gap-2 mt-4">
                 <input
                   type="url"
                   aria-label="Image URL"
@@ -428,7 +417,7 @@ function ProfilePageContent({ user, token, onBack, updateProfile, isSubmitting }
 
           <div>
             <div className="flex gap-2">
-              <button type="submit" disabled={busy} aria-busy={busy} className="btn btn-primary">
+              <button type="submit" disabled={busy} aria-busy={busy} className="btn btn-primary min-w-36">
                 {busy && <Loader2 className="w-5 h-5 animate-spin" />}
                 {busy ? "Saving…" : "Save changes"}
               </button>
@@ -438,8 +427,9 @@ function ProfilePageContent({ user, token, onBack, updateProfile, isSubmitting }
             </div>
             {statusMessage && (
               <p
+                key={statusMessage.text}
                 role={statusMessage.type === "error" ? "alert" : "status"}
-                className={`type-ui mt-3 ${
+                className={`content-in type-ui mt-3 ${
                   statusMessage.type === "error" ? "text-destructive" : "text-soft"
                 }`}
               >

@@ -1,6 +1,7 @@
 import {
   useState,
   useEffect,
+  useLayoutEffect,
   type ReactNode,
   useRef,
   type CSSProperties,
@@ -130,7 +131,8 @@ export function ScaleGuessCanvas({
     // render, could hit React's update depth limit when a resize key was pressed rapidly.
   }, [category, game]);
 
-  useEffect(() => {
+  // Before the first paint, so the board is never seen without its match
+  useLayoutEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
     // `game` is the first render's object here, so remember that the match exists:
@@ -454,7 +456,7 @@ export function ScaleGuessCanvas({
       )}
 
       {!state && (
-        <p className="absolute inset-0 flex items-center justify-center type-caption">
+        <p className="late absolute inset-0 flex items-center justify-center type-caption">
           Loading round
         </p>
       )}

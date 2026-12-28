@@ -10,12 +10,13 @@ const REASONS = [
 
 /** Why an account is worth it, next to the visitor's own record as it stands now. */
 export function Account({ bests, onNavigate }: { bests: Bests; onNavigate: Navigate }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoading } = useAuth();
+  const signedIn = isAuthenticated || isLoading;
   return (
     <section aria-labelledby="account-title" data-tone="tangerine" className="band">
       <div className="wrap grid lg:grid-cols-2 gap-x-16 gap-y-10 items-center">
         <div>
-          <h2 id="account-title" className="section-title">{isAuthenticated ? "Your record so far" : "Make your scores count"}</h2>
+          <h2 id="account-title" className="section-title">{signedIn ? "Your record so far" : "Make your scores count"}</h2>
           <dl className="mt-8 grid gap-5 max-w-[46ch]">
             {REASONS.map(([term, text]) => (
               <div key={term} className="grid sm:grid-cols-[7rem_1fr] gap-x-4">
@@ -25,7 +26,7 @@ export function Account({ bests, onNavigate }: { bests: Bests; onNavigate: Navig
             ))}
           </dl>
           <div className="mt-9 flex flex-wrap gap-3">
-            {isAuthenticated ? (
+            {signedIn ? (
               <RouteLink to="profile" onNavigate={onNavigate} className="btn btn-primary btn-lg">View my stats</RouteLink>
             ) : (
               <>

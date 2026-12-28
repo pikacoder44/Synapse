@@ -155,7 +155,7 @@ function StatusLine({ status }: { status: Status }) {
   return (
     <p
       role={status.type === "error" ? "alert" : "status"}
-      className={`type-ui flex items-center gap-2 ${status.type === "error" ? "text-destructive" : ""}`}
+      className={`content-in type-ui flex items-center gap-2 ${status.type === "error" ? "text-destructive" : ""}`}
     >
       {status.type === "success" && <Check className="w-4 h-4 shrink-0" />}
       {status.text}

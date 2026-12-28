@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { getLeaderboard, getMyScores, type LeaderboardEntry, type UserStats } from "@/lib/scoreApi";
+import { getLeaderboard, getMyScores, type LeaderboardEntry } from "@/lib/scoreApi";
+import { useAnswer } from "@/lib/useAnswer";
 import { formatTimeAgo } from "@/lib/formatTimeAgo";
 import { Leaderboard, type LeaderboardRow } from "@/components/leaderboard/Leaderboard";
 import type { AppRoute } from "@/App";
@@ -16,47 +16,13 @@ export function ScaleGuessLeaderboardPage({
   onBackToGame,
   onOpenLogin,
 }: ScaleGuessLeaderboardPageProps) {
-  const { user, token, isAuthenticated } = useAuth();
-  const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
-  const [myStats, setMyStats] = useState<UserStats | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [loadFailed, setLoadFailed] = useState(false);
-
-  const loadData = useCallback(async () => {
-    const [leaderboardRes, statsRes] = await Promise.allSettled([
-      getLeaderboard(),
-      token ? getMyScores() : Promise.resolve(null),
-    ]);
-
-    if (leaderboardRes.status === "fulfilled" && leaderboardRes.value.leaderboard) {
-      setEntries(leaderboardRes.value.leaderboard);
-    }
-    setLoadFailed(leaderboardRes.status === "rejected");
-
-    if (statsRes.status === "fulfilled" && statsRes.value) {
-      setMyStats(statsRes.value.stats);
-    }
-  }, [token]);
-
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      await loadData();
-    } finally {
-      setRefreshing(false);
-    }
-  }, [loadData]);
-
-  useEffect(() => {
-    let ignore = false;
-    loadData().finally(() => {
-      if (!ignore) setLoading(false);
-    });
-    return () => {
-      ignore = true;
-    };
-  }, [loadData]);
+  const { user, token, isAuthenticated, isLoading } = useAuth();
+  const board = useAnswer("board:scale-guess", async () => (await getLeaderboard()).leaderboard);
+  const mine = useAnswer(token && `scores:${token}`, getMyScores);
+  const entries = board.data ?? [];
+  const myStats = mine.data?.stats;
+  // Both answers together, so the player's row does not change after it shows
+  const settling = isLoading || mine.status === "loading";
 
   // Numeric sorting across 3-tier precision criteria: score DESC, error ASC, time ASC
   const sortLeaderboardEntries = (items: LeaderboardEntry[]): LeaderboardEntry[] => {
@@ -117,7 +83,7 @@ export function ScaleGuessLeaderboardPage({
       rule="Top 10. Highest score wins, lower error breaks ties."
       detailsLabel="Error and time"
       valueLabel="Score"
-      status={loading ? "loading" : loadFailed && entries.length === 0 ? "error" : "ready"}
+      status={board.status === "ready" && settling ? "loading" : board.status}
       rows={sortedAllEntries.slice(0, 10).map(toRow)}
       you={
         isAuthenticated && user
@@ -133,13 +99,18 @@ export function ScaleGuessLeaderboardPage({
                 .join(", "),
               onOpen: () => onNavigate("publicProfile", user.id || user.username),
             }
-          : undefined
+          : isLoading
+            ? { rank: null }
+            : undefined
       }
-      refreshing={refreshing}
-      onRefresh={handleRefresh}
+      refreshing={board.refreshing}
+      onRefresh={() => {
+        void board.refresh();
+        void mine.refresh();
+      }}
       onNavigate={onNavigate}
       onBackToGame={onBackToGame}
-      onSignIn={isAuthenticated ? undefined : onOpenLogin}
+      onSignIn={isAuthenticated || isLoading ? undefined : onOpenLogin}
     />
   );
 }

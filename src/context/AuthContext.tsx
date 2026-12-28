@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
 import type { GoogleAuthPayload, GitHubAuthPayload, User } from "../types/auth";
 import {
   loginUser,
@@ -15,6 +15,7 @@ import {
 
 import { UNAUTHORIZED_EVENT } from "../lib/apiConfig";
 import { readOAuthReturn } from "../lib/oauth";
+import { entry, pushEntry } from "../lib/scrollPlaces";
 
 /** Earlier versions kept the token here. It is exchanged for the cookie once, then removed. */
 const LEGACY_TOKEN_KEY = "scaleguess_auth_token";
@@ -54,6 +55,7 @@ interface AuthContextType {
   user: User | null;
   token: string | null;
   isAuthenticated: boolean;
+  /** A session is being restored. False from the start for guests. */
   isLoading: boolean;
   isSubmitting: boolean;
   error: string | null;
@@ -85,17 +87,23 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(() => stored(SIGNED_IN_KEY) !== null || stored(LEGACY_TOKEN_KEY) !== null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [authView, setAuthView] = useState<"none" | "login" | "register">("none");
   const [isProfileOpen, setIsProfileOpen] = useState<boolean>(false);
 
+  const goingBack = useRef(false);
   const closeAuth = useCallback(() => {
     setError(null);
     setAuthView("none");
-    if (window.location.hash === "#login" || window.location.hash === "#register") {
-      history.replaceState(null, "", window.location.pathname);
+    if (goingBack.current || (window.location.hash !== "#login" && window.location.hash !== "#register")) return;
+    if (entry().dialog) {
+      // Leaves no dead entry behind, so the next Back goes to the previous page
+      goingBack.current = true;
+      history.back();
+    } else {
+      history.replaceState(history.state, "", window.location.pathname + window.location.search);
     }
   }, []);
 
@@ -160,7 +168,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const back = readOAuthReturn(window.location.search, sessionStorage.getItem("synapse_oauth_state"));
       if (back) {
         sessionStorage.removeItem("synapse_oauth_state");
-        window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+        window.history.replaceState(history.state, "", window.location.pathname + window.location.hash);
         // The player lands on a fresh page, so a failure opens the sign-in dialog to say so
         const fail = (message: string) => {
           setError(message);
@@ -195,22 +203,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAuthView("register");
       }
     }
+    // Back closes the dialog, forward opens it again
+    function onHashChange() {
+      goingBack.current = false;
+      if (window.location.hash === "") setAuthView("none");
+      else handleHashChange();
+    }
 
     handleHashChange();
-    window.addEventListener("hashchange", handleHashChange);
-    return () => window.removeEventListener("hashchange", handleHashChange);
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
   const openLogin = useCallback(() => {
     setError(null);
     setAuthView("login");
-    window.location.hash = "#login";
+    if (!window.location.hash) pushEntry("#login", { dialog: true });
   }, []);
 
   const openRegister = useCallback(() => {
     setError(null);
     setAuthView("register");
-    window.location.hash = "#register";
+    if (!window.location.hash) pushEntry("#register", { dialog: true });
   }, []);
 
 

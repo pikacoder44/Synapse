@@ -30,8 +30,8 @@ function resolve(url: string, built = ['/index.html', '/assets/index-BaCbUgN8.js
 const cacheFor = (url: string) =>
   config.headers.filter((r) => match(r.source, url)).flatMap((r) => r.headers.map((h) => h.value));
 
-// Every path App.tsx understands, read from its source so a new route cannot be missed
-const app = readFileSync(new URL('src/App.tsx', root), 'utf8');
+// Every path the app understands, read from its source so a new route cannot be missed
+const app = readFileSync(new URL('src/lib/routes.ts', root), 'utf8');
 const routes = [...app.matchAll(/path === "(\/[^"]+)"/g)].map((m) => m[1]);
 const deepLinks = ['/', ...routes, '/profile/12', '/user/some_one', '/user/assets', '/Games/ScaleGuess', '/games/scale-guess/'];
 const REVALIDATE = 'public, max-age=0, must-revalidate';

@@ -501,10 +501,10 @@ function RoundReveal({ results }: { results: RoundResult[] }) {
       </p>
       <h2 className={`type-title mt-2 ${shown(2)}`}>{latest.rating}</h2>
       <div className="w-full max-w-[480px] mt-6" aria-hidden="true">
-        <div className="relative h-4 bg-well rounded-sm">
+        <div className="@container relative h-4 bg-well rounded-sm">
           <span
-            className="absolute -inset-y-1.5 w-2 -ml-1 bg-primary transition-[left] duration-500 ease-out"
-            style={{ left: `${stage >= 1 ? (latest.reactionMs / scale) * 100 : 0}%` }}
+            className="absolute -inset-y-1.5 left-0 w-2 -ml-1 bg-primary transition-transform duration-(--dur-slow) ease-(--ease-out)"
+            style={{ transform: `translateX(${stage >= 1 ? (latest.reactionMs / scale) * 100 : 0}cqw)` }}
           />
         </div>
         <div className="flex justify-between mt-2 value text-[13px] text-muted-foreground">

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useLenis } from "lenis/react";
 import { useInView } from "motion/react";
 import { ArrowDown } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -7,7 +8,9 @@ import { RouteLink, type Navigate } from "./RouteLink";
 
 /** What Synapse is, over its key art. `onTop` reports whether the page is still at the very top. */
 export function Hero({ onNavigate, onTop }: { onNavigate: Navigate; onTop: (top: boolean) => void }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoading } = useAuth();
+  const signedIn = isAuthenticated || isLoading;
+  const lenis = useLenis();
   const top = useRef<HTMLSpanElement>(null);
   const atTop = useInView(top, { initial: true });
   useEffect(() => onTop(atTop), [atTop, onTop]);
@@ -28,14 +31,18 @@ export function Hero({ onNavigate, onTop }: { onNavigate: Navigate; onTop: (top:
             className="btn btn-primary btn-lg"
             onClick={(e) => {
               e.preventDefault();
-              document.getElementById("games")?.scrollIntoView({ behavior: prefersReducedMotion() ? "instant" : "smooth" });
+              const games = document.getElementById("games");
+              if (!games) return;
+              // A native smooth scroll and Lenis would both move the page. scroll-mt-20 is the 80
+              if (lenis) lenis.scrollTo(games.getBoundingClientRect().top + window.scrollY - 80);
+              else games.scrollIntoView({ behavior: prefersReducedMotion() ? "instant" : "smooth" });
             }}
           >
             Explore games
             <ArrowDown className="size-4 max-sm:hidden" aria-hidden="true" />
           </a>
-          <RouteLink to={isAuthenticated ? "profile" : "register"} onNavigate={onNavigate} className="btn btn-secondary btn-lg">
-            {isAuthenticated ? "My stats" : "Create account"}
+          <RouteLink to={signedIn ? "profile" : "register"} onNavigate={onNavigate} className="btn btn-secondary btn-lg">
+            {signedIn ? "My stats" : "Create account"}
           </RouteLink>
         </div>
       </div>

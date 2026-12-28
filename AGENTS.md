@@ -82,7 +82,7 @@ Each game in Synapse is structured to be modular and self-contained:
 │   ├── main.tsx               # React DOM root render, Google OAuth provider
 │   ├── styles.css             # Tailwind v4 stylesheet and OKLCH color tokens
 │   ├── components/            # auth, common, game, result, home, layout, leaderboard, profile, providers
-│   ├── motion/                # Motion tokens, useSequence, Counter, RouteWipe (no game imports)
+│   ├── motion/                # Motion tokens, usePageChange, lazyPage, useSequence, Counter (no game imports)
 │   ├── context/               # Global state providers (AuthContext.tsx)
 │   ├── data/                  # Game catalog definitions, puzzle sets, and mock metrics
 │   ├── games/                 # Multi-game modular engine workspace:
@@ -186,7 +186,7 @@ Beauty, interactivity and motion take priority over minimalism. A screen that is
 #### Identity
 Every object has thickness. Silhouettes are solid cut-outs, buttons are keys with an edge that compresses, panels are slabs with a hard offset side.
 1. **Extrusion:** depth is a solid, hard-edged offset in a darker shade. Never glow, blur or soft shadow.
-2. **Elastic type:** the display face changes width (`font-stretch`) on entrance.
+2. **Elastic type:** the display face is wide; a result verdict widens as it lands (`.anim-widen`, a `scaleX`). Never animate `font-stretch`: it lays the text out again on every frame.
 3. **Cut corner:** large panels and primary keys have one notched top-right corner (`.notch`). No pill shapes.
 4. **One colour per game**, set with `data-game`: tangerine (ScaleGuess), lime (Human Benchmark), neutral white (Not Color Blind).
 
@@ -242,8 +242,13 @@ Accents (OKLCH): `--tangerine`, `--lime`, `--cyan`, `--coral`, `--blue`. Also `-
 - Decorative: `alt=""`. Below the first screen `loading="lazy"`. At most 120 KB for the hero, 60 KB for any other image.
 
 #### Motion
-- Tokens in `src/motion/tokens.ts` (mirrored as `--dur-*`): press 90ms, fast 160, base 240, slow 420, count 800/1200, stagger 60; `spring`, `springPop`.
-- Animate transform, opacity, clip-path (height only for expanders). `motion` or CSS only.
+- Tokens in `src/motion/tokens.ts` (mirrored as `--dur-*`): press 90ms (feedback, leaving a page), fast 160 (hover, closing), base 240 (opening, arriving), slow 420 (results), count 800/1200, stagger 60; `SPRING`, `SPRING_POP`; easing `--ease-out`, `--ease-in-out`, `--ease-pop`. No other durations.
+- Animate transform, opacity and clip-path only, never width, height, left or `font-stretch`. A marker on a track moves by `translateX(…cqw)` inside an `@container`. `motion` or CSS only.
+- **Page changes** (`usePageChange`): wait for the page's code while the old page stays (at most 400ms), fade out 90ms, then draw the new page already at its scroll position and let it fade in over 240ms with 8px of movement. Pages that share a frame (the three leaderboards; sign in and register) swap in place. The first page, header search and reduced motion do not animate. The page entrance is the only entrance: do not add drops, rises or staggers to what a page shows on arrival (the hero plays its own on the first load only).
+- **Pages** are `lazyPage` entries in `src/pages/registry.ts`, fetched ahead when the browser is idle. Do not use `React.lazy` directly: a shown fallback stays for at least 300ms.
+- **History:** push entries with `pushEntry` (`src/lib/scrollPlaces.ts`) and pass `history.state` to `replaceState`; scroll restoration depends on the index stored there. Back closes the sign-in dialog.
+- **Dialogs:** `Dialog` fades in and out by itself, keeps its content until it is gone and locks the page only while open. `instantExit` when something timed is behind it; `.dialog-sheet` for the phone menu.
+- **Loading:** `useAnswer` for page data (last answer at once, refresh behind it, error with retry). A placeholder has the size of what replaces it and the class `late`, so a wait under 150ms shows nothing; content that arrives gets `content-in`. No shimmer, no spinner for a background refresh.
 - **Result sequences** use `useSequence`: buttons are enabled and focusable at t=0; any click or key outside a control skips to the end; layout is reserved from the start; a sequence plays once per result; screen readers get final values at once; reduced motion shows the final state.
 - **Never put transform, filter or will-change on the page wrapper** (it breaks fixed children) or on the ScaleGuess board during play.
 - **Stimuli never animate:** the reaction "go" fill is instant, the memorise swatch has nothing over it but the countdown, the waiting screen has no timing cue.
@@ -269,15 +274,15 @@ The home page presents the platform: what Synapse is, what you can play, how you
 Every interactive element has all three. Keys lift on hover and compress on press. Focus-visible is a 2px `--ring` outline with 2px offset. Hover effects sit behind `@media (hover: hover)`. Tap targets at least 44px. Do not animate body text.
 
 #### Smooth scroll (Lenis)
-`<SmoothScroll enabled>` in `components/providers/SmoothScrollProvider.tsx`: home, leaderboard and profile routes only. Off for coarse pointers, reduced motion, game and auth routes. Every nested scroller and dialog carries `data-lenis-prevent`. No `scroll-behavior: smooth`.
+`<SmoothScroll enabled>` in `components/providers/SmoothScrollProvider.tsx`: home, leaderboard and profile routes only. To jump, stop and start Lenis as `usePageChange` does, or its momentum moves the next page. Off for coarse pointers, reduced motion, game and auth routes. Every nested scroller and dialog carries `data-lenis-prevent`. No `scroll-behavior: smooth`.
 
 #### Performance budgets
-Initial JS at most 220 KB gzip (games, leaderboards, profile and auth are `React.lazy`), fonts at most 90 KB, each silhouette at most 12 KB, CLS under 0.05.
+Initial JS at most 220 KB gzip (games, leaderboards, profile and auth are `lazyPage`), fonts at most 90 KB, each silhouette at most 12 KB, CLS under 0.05.
 
 #### Reduced motion (required)
 - `src/motion/reducedMotion.ts` is the only reader of the setting: `useReducedMotion()` in components, `prefersReducedMotion()` in handlers and effects. It follows a change while the page is open. Do not call `matchMedia` for it elsewhere or import `useReducedMotion` from `motion`.
-- `MotionConfig` in `App.tsx` turns off transform and layout animation; the CSS rule in `styles.css` ends CSS animation and transition. Anything else needs its own branch: opacity or `fontStretch` entrances (`initial={false}`), rAF tweens (jump to the end), momentum, `scrollIntoView`/`scrollBy` (`instant`).
-- Off under reduced motion: Lenis, route wipe, confetti, count-ups, pointer parallax, drop-ins. Gameplay timing (memorise countdown, reaction wait) is unchanged. Results show their final state at once.
+- `MotionConfig` in `App.tsx` turns off transform and layout animation; the CSS rule in `styles.css` ends CSS animation and transition. Anything else needs its own branch: opacity entrances (`initial={false}`), rAF tweens (jump to the end), momentum, `scrollIntoView`/`scrollBy` (`instant`).
+- Off under reduced motion: Lenis, page transitions, confetti, count-ups, pointer parallax, drop-ins. Gameplay timing (memorise countdown, reaction wait) is unchanged. Results show their final state at once.
 
 #### Accessibility and responsive checks
 - Test at 360, 390, 820, 1366x650 and 1440 wide: no horizontal overflow, home Play visible without scrolling at 390x844 and 1366x650, one `h1` per page, contrast at least 4.5:1.

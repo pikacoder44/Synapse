@@ -11,7 +11,7 @@ export function RoundTicks({ current, total, fills = [] }: { current: number; to
             }`}
           >
             <span
-              className="absolute inset-0 bg-primary origin-bottom transition-transform duration-500"
+              className="absolute inset-0 bg-primary origin-bottom transition-transform duration-(--dur-slow)"
               style={{ transform: `scaleY(${fills[i] === undefined ? 0 : Math.max(0.12, Math.min(1, fills[i]))})` }}
             />
           </span>

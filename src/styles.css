@@ -96,6 +96,9 @@
   --dur-fast: 160ms;
   --dur-base: 240ms;
   --dur-slow: 420ms;
+  --dur-count: 800ms;
+  --load-delay: 150ms; /* a loading state that is over sooner never shows */
+  --ease-pop: cubic-bezier(0.34, 1.8, 0.5, 1);
 
   /* Premium Obsidian: neutral charcoal layers. Depth is lightness, never a tinted shadow. */
   --well: #08090b; /* sunken tracks and solid shadows */
@@ -548,7 +551,7 @@
     background: var(--well);
     color: var(--foreground);
     font-size: 16px;
-    transition: border-color 120ms;
+    transition: border-color var(--dur-fast);
     &::placeholder {
       color: var(--muted-foreground);
       opacity: 1;
@@ -612,8 +615,62 @@
     background: var(--primary);
   }
 
-  /* ── Dialog ── */
+  /* The header search: an icon that opens over the space beside it. Only clip-path and transform move */
+  .search-pop {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--input);
+    border-radius: 6px;
+    & > svg {
+      transition: transform var(--dur-base) var(--ease-out);
+    }
+    /* Invisible and icon-sized until focused, so its whole area can be clicked */
+    & .field {
+      position: absolute;
+      top: -1px;
+      right: -1px;
+      width: 40px;
+      padding: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+    @media (hover: hover) {
+      &:hover {
+        border-color: var(--muted-foreground);
+      }
+    }
+    &:focus-within,
+    &[data-open] {
+      & > svg {
+        transform: translateX(-216px);
+      }
+      & .field {
+        width: 256px;
+        padding: 0 44px 0 36px;
+        opacity: 1;
+        cursor: text;
+        animation: search-open var(--dur-base) var(--ease-out);
+      }
+    }
+  }
+  /* -4px leaves room for the focus ring */
+  @keyframes search-open {
+    from {
+      clip-path: inset(-4px -4px -4px 212px round 6px);
+    }
+    to {
+      clip-path: inset(-4px round 6px);
+    }
+  }
+
+  /* ── Dialog ── fades and settles in, fades out; nothing outside it moves */
   .dialog {
+    --dialog-from: translateY(12px) scale(0.97);
+    /* A closing dialog is no longer modal, and would lose the browser's own placement */
+    position: fixed;
+    inset: 0;
+    z-index: 50;
     margin: auto;
     padding: 0;
     max-width: none;
@@ -624,20 +681,50 @@
     color: var(--foreground);
     box-shadow: 8px 8px 0 var(--well);
     overflow: hidden;
+    flex-direction: column;
+    opacity: 0;
+    pointer-events: none;
     transition:
-      opacity 220ms var(--ease-out),
-      transform 220ms var(--ease-out);
+      opacity var(--dur-fast) var(--ease-out),
+      transform var(--dur-base) var(--ease-out),
+      overlay var(--dur-fast) allow-discrete,
+      display var(--dur-fast) allow-discrete;
     &[open] {
       display: flex;
-      flex-direction: column;
+      opacity: 1;
+      pointer-events: auto;
       @starting-style {
         opacity: 0;
-        transform: translateY(24px) scale(0.96);
+        transform: var(--dialog-from);
       }
     }
     &::backdrop {
       background: var(--backdrop);
+      opacity: 0;
+      transition:
+        opacity var(--dur-fast),
+        overlay var(--dur-fast) allow-discrete,
+        display var(--dur-fast) allow-discrete;
     }
+    &[open]::backdrop {
+      opacity: 1;
+      @starting-style {
+        opacity: 0;
+      }
+    }
+  }
+  .dialog-instant:not([open]),
+  .dialog-instant:not([open])::backdrop {
+    transition: none;
+  }
+  /* The phone menu hangs from the top edge */
+  .dialog-sheet {
+    --dialog-from: translateY(-16px);
+    margin: 0;
+    width: 100%;
+    max-height: 100svh;
+    border-width: 0 0 1px;
+    border-radius: 0;
   }
 
   /* ── Shared game frame ── */
@@ -656,12 +743,12 @@
     height: 3px;
     background: var(--primary);
     transform-origin: left;
-    animation: meter-bar 420ms var(--ease-out);
+    animation: meter-bar var(--dur-slow) var(--ease-out);
   }
   .meter-marker {
     position: absolute;
     inset: 0 2px 0 0;
-    animation: meter-marker 420ms var(--ease-out);
+    animation: meter-marker var(--dur-slow) var(--ease-out);
     &::before {
       content: "";
       position: absolute;
@@ -716,7 +803,7 @@
     border: 2px solid var(--board);
     cursor: nesw-resize;
     touch-action: none;
-    transition: background-color 120ms;
+    transition: background-color var(--dur-fast);
     &::before {
       content: "";
       position: absolute;
@@ -779,12 +866,6 @@ html.lenis body {
     transform-origin: bottom;
   }
 }
-@keyframes stretch-in {
-  from {
-    font-stretch: 80%;
-    opacity: 0;
-  }
-}
 @keyframes shake {
   20%,
   60% {
@@ -806,15 +887,12 @@ html.lenis body {
 .anim-rise {
   animation: rise var(--dur-slow) var(--ease-out) backwards;
 }
-.anim-stretch {
-  animation: stretch-in 600ms var(--ease-out) backwards;
-}
 .anim-drop {
-  animation: drop-in 420ms var(--ease-out) backwards;
+  animation: drop-in var(--dur-slow) var(--ease-out) backwards;
 }
 .anim-widen {
     transform-origin: left center;
-    animation: widen 420ms var(--ease-out) backwards;
+    animation: widen var(--dur-slow) var(--ease-out) backwards;
   }
   @keyframes widen {
     from {
@@ -823,7 +901,7 @@ html.lenis body {
     }
   }
   .anim-shake {
-  animation: shake 200ms linear;
+  animation: shake var(--dur-base) linear;
 }
 
 /* ── Result sequences ── */
@@ -857,14 +935,14 @@ html.lenis body {
 }
 .anim-land {
   transform-origin: left bottom;
-  animation: land 420ms cubic-bezier(0.34, 1.8, 0.5, 1);
+  animation: land var(--dur-slow) var(--ease-pop);
 }
 .stamp {
-  animation: stamp 420ms cubic-bezier(0.34, 1.8, 0.5, 1) backwards;
+  animation: stamp var(--dur-slow) var(--ease-pop) backwards;
 }
 .draw-x {
   transform-origin: left;
-  animation: grow-x 300ms var(--ease-out) 450ms backwards;
+  animation: grow-x var(--dur-slow) var(--ease-out) var(--dur-slow) backwards;
 }
 .reveal {
   opacity: 0;
@@ -894,7 +972,7 @@ html.lenis body {
 }
 .anim-tick {
   display: inline-block;
-  animation: tick 120ms var(--ease-out);
+  animation: tick var(--dur-fast) var(--ease-out);
 }
 .anim-slide-l {
   animation: slide-l var(--dur-slow) var(--ease-out) backwards;
@@ -1008,7 +1086,7 @@ html.lenis body {
   aspect-ratio: 6 / 5;
   mask-image: linear-gradient(90deg, transparent, #000 28%, #000 94%, transparent), linear-gradient(#000 82%, transparent);
   mask-composite: intersect;
-  animation: art-in 1100ms var(--ease-out) backwards;
+  animation: art-in var(--dur-count) var(--ease-out) backwards;
   @media (max-width: 1023px) {
     position: relative;
     right: auto;
@@ -1119,7 +1197,7 @@ html.lenis body {
   object-fit: cover;
   object-position: 50% 100%;
   transform-origin: 50% 80%;
-  transition: transform 700ms var(--ease-out);
+  transition: transform var(--dur-slow) var(--ease-out);
 }
 .cover-title {
   margin-top: 8px;
@@ -1195,7 +1273,7 @@ html.lenis body {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform 700ms var(--ease-out);
+    transition: transform var(--dur-slow) var(--ease-out);
   }
   @media (hover: hover) {
     .collection:hover & {
@@ -1239,7 +1317,6 @@ html.lenis body {
   padding-inline: 12px;
   border-bottom: 1px solid var(--border);
   transition: background-color var(--dur-fast);
-  animation: rise var(--dur-slow) var(--ease-out) backwards;
   @media (hover: hover) {
     &:has(a):hover {
       background: var(--secondary);
@@ -1282,31 +1359,43 @@ html.lenis body {
   color: var(--tangerine);
 }
 
-/* ── Route wipe: covers in 180 ms, uncovers in 240 ms ── */
-@keyframes route-wipe {
-  0% {
-    transform: translateY(100%);
-  }
-  43% {
-    transform: translateY(0);
-    animation-timing-function: var(--ease-in-out);
-  }
-  100% {
-    transform: translateY(-101%);
+/*
+ * ── Page changes (src/motion/usePageChange.ts) ──
+ * The old page fades out, the new one fades in and settles by 8px at its final scroll position. The movement ends
+ * with the animation: a lasting transform would hold fixed children.
+ */
+#page[data-leaving] {
+  opacity: 0;
+  transition: opacity var(--dur-press) linear;
+  /* A dialog lies above the page, so it does not fade with it */
+  & .dialog[open],
+  & .dialog[open]::backdrop {
+    opacity: 0;
+    transition: opacity var(--dur-press) linear;
   }
 }
-.route-wipe {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  pointer-events: none;
-  background: var(--card);
-  border-top: 8px solid var(--primary);
-  transform: translateY(101%);
-  animation: route-wipe 420ms var(--ease-out) forwards;
-}
-@media (prefers-reduced-motion: reduce) {
-  .route-wipe {
-    display: none;
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--page-from));
   }
+}
+.page-enter {
+  --page-from: 8px;
+  animation: page-in var(--dur-base) var(--ease-out) backwards;
+}
+.page-back {
+  --page-from: -8px;
+}
+/* The hero plays its own entrance on the first load only */
+.page-enter .hero :is(.hero-art, .anim-rise) {
+  animation: none;
+}
+
+/* ── Loading ── content that arrives fades in where its placeholder stood; a placeholder waits before it shows */
+.content-in {
+  animation: fade var(--dur-base) var(--ease-out) backwards;
+}
+.late {
+  animation: fade var(--dur-fast) var(--load-delay) backwards;
 }

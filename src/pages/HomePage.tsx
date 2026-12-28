@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Shuffle } from "lucide-react";
 import { Account } from "@/components/home/Account";
 import { Collections } from "@/components/home/Collections";
@@ -9,6 +9,7 @@ import { LAUNCHER_GAMES, type Bests } from "@/components/home/launcherData";
 import type { Navigate } from "@/components/home/RouteLink";
 import { useAuth } from "@/context/AuthContext";
 import { getMyScores } from "@/lib/scoreApi";
+import { useAnswer } from "@/lib/useAnswer";
 import { getNotColorBlindPersonalBest } from "@/lib/notColorBlindApi";
 import { getHumanBenchmarkPersonalBest } from "@/lib/humanBenchmarkApi";
 
@@ -21,30 +22,14 @@ interface HomePageProps {
 export function HomePage({ onNavigate, searchQuery, onClearSearch }: HomePageProps) {
   const { token } = useAuth();
   const [atTop, setAtTop] = useState(true);
-  const [scaleGuessBest, setScaleGuessBest] = useState<{ token: string; score: number } | null>(null);
-
-  useEffect(() => {
-    if (!token) return;
-    let ignore = false;
-    getMyScores()
-      .then((d) => {
-        if (!ignore) setScaleGuessBest({ token, score: d.stats.bestScore });
-      })
-      .catch(() => {
-        /* non-fatal: the row shows no best */
-      });
-    return () => {
-      ignore = true;
-    };
-  }, [token]);
+  // Without an answer the row shows no best
+  const scaleGuessBest = useAnswer(token && `scores:${token}`, getMyScores).data?.stats.bestScore ?? 0;
 
   // 0 means "no score yet" in all three sources
   const colorBest = getNotColorBlindPersonalBest();
   const reflexBest = getHumanBenchmarkPersonalBest();
   const bests: Bests = {};
-  if (scaleGuessBest && scaleGuessBest.token === token && scaleGuessBest.score > 0) {
-    bests["scale-guess"] = `${scaleGuessBest.score} / 500`;
-  }
+  if (scaleGuessBest > 0) bests["scale-guess"] = `${scaleGuessBest} / 500`;
   if (colorBest > 0) bests["not-color-blind"] = `${colorBest} / 500`;
   if (reflexBest > 0) bests["human-benchmark"] = `${reflexBest} ms`;
 

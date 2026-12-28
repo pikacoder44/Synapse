@@ -69,7 +69,7 @@ export function SilhouetteSvg({
   // Same box as the art, so nothing shifts when it arrives
   return (
     <div
-      className={`h-full w-full ${failed ? "border-2 border-dashed border-destructive" : "skeleton"} ${className}`}
+      className={`h-full w-full ${failed ? "border-2 border-dashed border-destructive" : "skeleton late"} ${className}`}
       role="img"
       aria-label={failed ? `${name} could not be loaded` : `Loading ${name}`}
     />

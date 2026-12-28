@@ -1,10 +1,10 @@
-import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/context/AuthContext";
 import {
   fetchNotColorBlindLeaderboard,
   type NotColorBlindScoreRecord,
 } from "@/lib/notColorBlindApi";
 import { hsbToCss, hsbToHex } from "./color";
+import { useAnswer } from "@/lib/useAnswer";
 import { formatTimeAgo } from "@/lib/formatTimeAgo";
 import { Leaderboard, type LeaderboardRow } from "@/components/leaderboard/Leaderboard";
 import type { AppRoute } from "@/App";
@@ -20,42 +20,13 @@ export function NotColorBlindLeaderboardPage({
   onBackToGame,
   onOpenLogin,
 }: NotColorBlindLeaderboardPageProps) {
-  const { user, isAuthenticated } = useAuth();
-  const [entries, setEntries] = useState<NotColorBlindScoreRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  const loadData = useCallback(async () => {
-    try {
-      const res = await fetchNotColorBlindLeaderboard(50);
-      setFailed(!res.success);
-      // Keep the rows already shown when a refresh fails
-      if (!res.success) return;
-      setEntries(res.leaderboard);
-    } catch {
-      setFailed(true);
-    }
-  }, []);
-
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      await loadData();
-    } finally {
-      setRefreshing(false);
-    }
-  }, [loadData]);
-
-  useEffect(() => {
-    let ignore = false;
-    loadData().finally(() => {
-      if (!ignore) setLoading(false);
-    });
-    return () => {
-      ignore = true;
-    };
-  }, [loadData]);
+  const { user, isAuthenticated, isLoading } = useAuth();
+  const board = useAnswer("board:not-color-blind", async () => {
+    const res = await fetchNotColorBlindLeaderboard(50);
+    if (!res.success) throw new Error("no answer");
+    return res.leaderboard;
+  });
+  const entries = board.data ?? [];
 
   // By account id only: names are not identities
   const isCurrentUser = (entry: NotColorBlindScoreRecord) =>
@@ -96,7 +67,7 @@ export function NotColorBlindLeaderboardPage({
       rule="Top 50. Highest score wins, faster recall breaks ties."
       detailsLabel="Last color and recall time"
       valueLabel="Score"
-      status={loading ? "loading" : failed && entries.length === 0 ? "error" : "ready"}
+      status={board.status === "ready" && isLoading ? "loading" : board.status}
       rows={entries.map(toRow)}
       you={
         isAuthenticated && user
@@ -107,13 +78,15 @@ export function NotColorBlindLeaderboardPage({
                   ? undefined
                   : `Best ${entries[myIndex].score} / 500, ${entries[myIndex].time_taken_seconds.toFixed(2)} s recall`,
             }
-          : undefined
+          : isLoading
+            ? { rank: null }
+            : undefined
       }
-      refreshing={refreshing}
-      onRefresh={handleRefresh}
+      refreshing={board.refreshing}
+      onRefresh={board.refresh}
       onNavigate={onNavigate}
       onBackToGame={onBackToGame}
-      onSignIn={isAuthenticated ? undefined : onOpenLogin}
+      onSignIn={isAuthenticated || isLoading ? undefined : onOpenLogin}
     />
   );
 }

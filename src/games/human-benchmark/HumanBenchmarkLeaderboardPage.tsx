@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/context/AuthContext";
 import {
   fetchHumanBenchmarkLeaderboard,
   type HumanBenchmarkScoreRecord,
 } from "@/lib/humanBenchmarkApi";
+import { useAnswer } from "@/lib/useAnswer";
 import { formatTimeAgo } from "@/lib/formatTimeAgo";
 import { Leaderboard, type LeaderboardRow } from "@/components/leaderboard/Leaderboard";
 import type { AppRoute } from "@/App";
@@ -27,41 +27,13 @@ export function HumanBenchmarkLeaderboardPage({
   onBackToGame,
   onOpenLogin,
 }: HumanBenchmarkLeaderboardPageProps) {
-  const { user, isAuthenticated } = useAuth();
-  const [entries, setEntries] = useState<HumanBenchmarkScoreRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  const loadData = useCallback(async () => {
-    try {
-      const res = await fetchHumanBenchmarkLeaderboard(50);
-      setFailed(!res.success);
-      // Keep the rows already shown when a refresh fails
-      if (res.success) setEntries(res.leaderboard);
-    } catch {
-      setFailed(true);
-    }
-  }, []);
-
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      await loadData();
-    } finally {
-      setRefreshing(false);
-    }
-  }, [loadData]);
-
-  useEffect(() => {
-    let ignore = false;
-    loadData().finally(() => {
-      if (!ignore) setLoading(false);
-    });
-    return () => {
-      ignore = true;
-    };
-  }, [loadData]);
+  const { user, isAuthenticated, isLoading } = useAuth();
+  const board = useAnswer("board:human-benchmark", async () => {
+    const res = await fetchHumanBenchmarkLeaderboard(50);
+    if (!res.success) throw new Error("no answer");
+    return res.leaderboard;
+  });
+  const entries = board.data ?? [];
 
   // By account id only: names are not identities
   const isCurrentUser = (entry: HumanBenchmarkScoreRecord) =>
@@ -94,7 +66,7 @@ export function HumanBenchmarkLeaderboardPage({
       rule="Top 50. Lowest average over five rounds wins."
       detailsLabel="Rating and rounds"
       valueLabel="Average"
-      status={loading ? "loading" : failed && entries.length === 0 ? "error" : "ready"}
+      status={board.status === "ready" && isLoading ? "loading" : board.status}
       rows={entries.map(toRow)}
       you={
         isAuthenticated && user
@@ -103,13 +75,15 @@ export function HumanBenchmarkLeaderboardPage({
               detail:
                 myIndex === -1 ? undefined : `Best ${entries[myIndex].average_reaction_ms} ms average`,
             }
-          : undefined
+          : isLoading
+            ? { rank: null }
+            : undefined
       }
-      refreshing={refreshing}
-      onRefresh={handleRefresh}
+      refreshing={board.refreshing}
+      onRefresh={board.refresh}
       onNavigate={onNavigate}
       onBackToGame={onBackToGame}
-      onSignIn={isAuthenticated ? undefined : onOpenLogin}
+      onSignIn={isAuthenticated || isLoading ? undefined : onOpenLogin}
     />
   );
 }

@@ -1,8 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Check, ArrowLeft, Loader2, X } from "lucide-react";
 import { Tabs } from "../common/Tabs";
-import { AnimatePresence, motion } from "motion/react";
-import { DUR } from "../../motion/tokens";
 import { useAuth } from "../../context/AuthContext";
 import { GoogleButton } from "./GoogleButton";
 import { GitHubButton } from "./GitHubButton";
@@ -79,6 +77,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
   const anyLoading = isSubmitting || socialLoading !== null;
 
+  // Leaves time to read the confirmation. Cancelled with the form: it must not pull a player home from another page
+  const done = useRef(0);
+  useEffect(() => () => clearTimeout(done.current), []);
+  const finish = () => {
+    done.current = window.setTimeout(() => (onSuccess ?? onClose)?.(), 600);
+  };
+
   /* ── Handlers ── */
   const handleModeSwitch = (newMode: "login" | "register") => {
     setMode(newMode);
@@ -87,7 +92,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     setClientErrors({});
     setSuccessMessage(null);
     // The hash opens the auth dialog, so on the full page it would cover the form
-    if (isModal) window.location.hash = `#${newMode}`;
+    if (isModal && window.location.hash) history.replaceState(history.state, "", `#${newMode}`);
   };
 
   const validateForm = (): boolean => {
@@ -122,19 +127,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       const ok = await login(username, password);
       if (ok) {
         setSuccessMessage(`Welcome back, ${username}!`);
-        setTimeout(() => {
-          onSuccess?.();
-          onClose?.();
-        }, 600);
+        finish();
       }
     } else {
       const ok = await register(username, password);
       if (ok) {
         setSuccessMessage(`Account created. Welcome, ${username}!`);
-        setTimeout(() => {
-          onSuccess?.();
-          onClose?.();
-        }, 700);
+        finish();
       }
     }
   };
@@ -153,10 +152,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       const ok = await loginWithGoogle({ access_token: accessToken });
       if (ok) {
         setSuccessMessage("Signed in with Google!");
-        setTimeout(() => {
-          onSuccess?.();
-          onClose?.();
-        }, 600);
+        finish();
       }
     } finally {
       setSocialLoading(null);
@@ -184,10 +180,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       const ok = await loginWithGitHub();
       if (ok) {
         setSuccessMessage("Signed in with GitHub!");
-        setTimeout(() => {
-          onSuccess?.();
-          onClose?.();
-        }, 600);
+        finish();
       }
     } finally {
       setSocialLoading(null);
@@ -227,7 +220,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         </button>
       )}
 
-      <Heading id="auth-title" className="type-title anim-stretch mb-3">
+      <Heading id="auth-title" className="type-title mb-3">
         {mode === "login" ? "Sign in" : "Create account"}
       </Heading>
 
@@ -383,15 +376,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             )}
           </div>
 
-          <AnimatePresence initial={false}>
           {mode === "register" && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: DUR.base / 1000 }}
-              className="overflow-hidden"
-            >
+            <div className="content-in">
               <label htmlFor="auth-confirm-password" className="type-ui block mb-1.5">
                 Confirm password
               </label>
@@ -423,9 +409,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 />
               </div>
               <FieldError id="confirm-error" text={clientErrors.confirmPassword} />
-            </motion.div>
+            </div>
           )}
-          </AnimatePresence>
 
           <button
             type="submit"

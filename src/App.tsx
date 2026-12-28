@@ -1,9 +1,10 @@
 import { LoadError } from "@/components/common/LoadError";
-import { prefersReducedMotion, useReducedMotion } from "@/motion/reducedMotion";
-import { useState, useEffect, useRef, lazy, Suspense } from "react";
+import { useReducedMotion } from "@/motion/reducedMotion";
+import { useState, useEffect, useRef, Suspense } from "react";
 import { Shape } from "@/components/common/Shape";
 import { PageSkeleton } from "@/components/common/Skeleton";
-import { RouteWipe } from "@/motion/RouteWipe";
+import { usePageChange } from "@/motion/usePageChange";
+import { DUR } from "@/motion/tokens";
 import { useAuth } from "@/context/AuthContext";
 import { AuthModal } from "@/components/auth/AuthModal";
 import { HomePage } from "@/pages/HomePage";
@@ -13,7 +14,20 @@ import { HomeFooter } from "@/components/home/HomeFooter";
 import { SmoothScroll } from "@/components/providers/SmoothScrollProvider";
 import { MotionConfig } from "motion/react";
 import { PageWrapper } from "@/components/layout/PageWrapper";
-import { pathFor, SITE_ORIGIN } from "@/lib/routes";
+import { pathFor, readRoute, SITE_ORIGIN, type RouteState } from "@/lib/routes";
+import {
+  AuthPage,
+  HumanBenchmarkLeaderboardPage,
+  HumanBenchmarkPage,
+  NotColorBlindLeaderboardPage,
+  NotColorBlindPage,
+  preloadRoute,
+  preloadWhenIdle,
+  ProfilePage,
+  PublicProfilePage,
+  ScaleGuessLeaderboardPage,
+  ScaleGuessPage,
+} from "@/pages/registry";
 import type { ScaleCategoryId } from "@/data/scaleCategories";
 
 export type AppRoute =
@@ -30,15 +44,6 @@ export type AppRoute =
   | "leaderboard"
   | "publicProfile";
 
-const AuthPage = lazy(() => import("@/components/auth/AuthPage").then((m) => ({ default: m.AuthPage })));
-const ScaleGuessPage = lazy(() => import("@/games/scale-guess/ScaleGuessPage").then((m) => ({ default: m.ScaleGuessPage })));
-const NotColorBlindPage = lazy(() => import("@/games/not-color-blind/NotColorBlindPage").then((m) => ({ default: m.NotColorBlindPage })));
-const HumanBenchmarkPage = lazy(() => import("@/games/human-benchmark/HumanBenchmarkPage").then((m) => ({ default: m.HumanBenchmarkPage })));
-const ScaleGuessLeaderboardPage = lazy(() => import("@/games/scale-guess/ScaleGuessLeaderboardPage").then((m) => ({ default: m.ScaleGuessLeaderboardPage })));
-const NotColorBlindLeaderboardPage = lazy(() => import("@/games/not-color-blind/NotColorBlindLeaderboardPage").then((m) => ({ default: m.NotColorBlindLeaderboardPage })));
-const HumanBenchmarkLeaderboardPage = lazy(() => import("@/games/human-benchmark/HumanBenchmarkLeaderboardPage").then((m) => ({ default: m.HumanBenchmarkLeaderboardPage })));
-const ProfilePage = lazy(() => import("@/pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
-const PublicProfilePage = lazy(() => import("@/pages/PublicProfilePage").then((m) => ({ default: m.PublicProfilePage })));
 const HOME_TITLE = document.title;
 const ROUTE_TITLES: Partial<Record<AppRoute, string>> = {
   scaleGuess: "ScaleGuess",
@@ -53,11 +58,15 @@ const ROUTE_TITLES: Partial<Record<AppRoute, string>> = {
   publicProfile: "Player profile",
 };
 
-interface RouteState {
-  route: AppRoute;
-  identifier?: string;
-  category?: ScaleCategoryId;
-}
+const pageId = ({ route, identifier }: RouteState) => (route === "publicProfile" ? `publicProfile-${identifier || 1}` : route);
+const PAGES = {
+  read: () => readRoute(),
+  idOf: pageId,
+  // The leaderboards share one frame and so do the two auth forms: only what differs changes
+  frameOf: (page: RouteState) =>
+    page.route.endsWith("Leaderboard") ? "leaderboard" : page.route === "login" || page.route === "register" ? "auth" : pageId(page),
+  prepare: (page: RouteState) => preloadRoute(page.route, DUR.hold),
+};
 
 /** The full-page auth form; wide screens stand three things on the floor beside it. */
 function AuthScreen({ mode, onDone }: { mode: "login" | "register"; onDone: () => void }) {
@@ -65,9 +74,9 @@ function AuthScreen({ mode, onDone }: { mode: "login" | "register"; onDone: () =
     <main className="flex-1 w-full max-w-[1040px] mx-auto px-4 sm:px-6 lg:px-8 py-10 grid lg:grid-cols-[minmax(0,1fr)_420px] gap-12 items-stretch">
       <div className="relative overflow-hidden hidden lg:flex items-end justify-center gap-8 min-h-[520px] pb-16" aria-hidden="true">
         <div className="floor" />
-        <Shape id="giraffe" className="relative w-44 h-96 text-tangerine anim-drop" />
-        <Shape id="human" className="relative w-20 h-44 text-foreground anim-drop [animation-delay:90ms]" />
-        <Shape id="rabbit" className="relative w-24 h-24 text-lime anim-drop [animation-delay:180ms]" />
+        <Shape id="giraffe" className="relative w-44 h-96 text-tangerine" />
+        <Shape id="human" className="relative w-20 h-44 text-foreground" />
+        <Shape id="rabbit" className="relative w-24 h-24 text-lime" />
       </div>
       <div className="slab notch self-start w-full min-w-0 max-w-[452px] mx-auto p-4 sm:p-6">
         <AuthPage key={mode} initialMode={mode} onSuccess={onDone} onClose={onDone} />
@@ -76,112 +85,27 @@ function AuthScreen({ mode, onDone }: { mode: "login" | "register"; onDone: () =
   );
 }
 
-function getRouteInfoFromPath(pathname: string, search = window.location.search): RouteState {
-  const path = pathname.toLowerCase().replace(/\/+$/, "");
-  const searchParams = new URLSearchParams(search);
-  const cat = searchParams.get("category") as ScaleCategoryId | null;
-  const category = cat || undefined;
-
-  if (
-    path === "/games/scale-guess/leaderboard" ||
-    path === "/scaleguess/leaderboard" ||
-    path === "/leaderboard"
-  ) {
-    return { route: "scaleGuessLeaderboard" };
-  }
-  if (path === "/games/scale-guess" || path === "/scaleguess") {
-    return { route: "scaleGuess", category };
-  }
-  if (
-    path === "/games/not-color-blind/leaderboard" ||
-    path === "/notcolorblind/leaderboard"
-  ) {
-    return { route: "notColorBlindLeaderboard" };
-  }
-  if (path === "/games/not-color-blind" || path === "/notcolorblind") {
-    return { route: "notColorBlind" };
-  }
-  if (
-    path === "/games/human-benchmark/leaderboard" ||
-    path === "/humanbenchmark/leaderboard"
-  ) {
-    return { route: "humanBenchmarkLeaderboard" };
-  }
-  if (path === "/games/human-benchmark" || path === "/humanbenchmark") {
-    return { route: "humanBenchmark" };
-  }
-  if (path === "/login") return { route: "login" };
-  if (path === "/register") return { route: "register" };
-  if (path === "/profile") return { route: "profile" };
-  if (path.startsWith("/profile/") || path.startsWith("/user/")) {
-    const rawSegments = pathname.split("/").filter(Boolean);
-    const id = rawSegments[1] || "";
-    return { route: "publicProfile", identifier: id };
-  }
-  return { route: "home" };
-}
-
 export function App() {
   const { openLogin, openRegister } = useAuth();
 
-  const [routeState, setRouteState] = useState<RouteState>(() =>
-    getRouteInfoFromPath(window.location.pathname),
-  );
+  const { page: routeState, open } = usePageChange<RouteState>(PAGES);
   const [searchQuery, setSearchQuery] = useState("");
-
-  // The wipe plays for in-app navigation only, never for back and forward
-  const [wipe, setWipe] = useState<{ id: number; game?: string } | null>(null);
-  const pendingRoute = useRef(0);
-  const show = (next: RouteState) => {
-    clearTimeout(pendingRoute.current);
-    // Typing in the header search moves home at once: a delayed switch would let the old page take focus back
-    const typing = (document.activeElement as HTMLInputElement | null)?.type === "search";
-    if (next.route === routeState.route || typing || prefersReducedMotion()) {
-      setRouteState(next);
-      return;
-    }
-    const game = next.route.startsWith("scaleGuess") ? "scale-guess" : next.route.startsWith("notColorBlind") ? "not-color-blind" : next.route.startsWith("humanBenchmark") ? "human-benchmark" : undefined;
-    setWipe((w) => ({ id: (w?.id ?? 0) + 1, game }));
-    pendingRoute.current = window.setTimeout(() => setRouteState(next), 180);
-  };
-
   const currentRoute = routeState.route;
-  const reduced = useReducedMotion();
   const publicProfileIdentifier = routeState.identifier;
+  const reduced = useReducedMotion();
 
-  useEffect(() => {
-    function handleLocation() {
-      clearTimeout(pendingRoute.current);
-      setRouteState(getRouteInfoFromPath(window.location.pathname));
-    }
+  useEffect(preloadWhenIdle, []);
 
-    window.addEventListener("popstate", handleLocation);
-    return () => window.removeEventListener("popstate", handleLocation);
-  }, []);
-
-  const navigateTo = (
-    route: AppRoute,
-    param?: string | number,
-    category?: ScaleCategoryId,
-  ) => {
+  const navigateTo = (route: AppRoute, param?: string | number, category?: ScaleCategoryId) => {
+    // Typing in the header search moves home at once: a delayed switch would let the old page take focus back
+    const instant = (document.activeElement as HTMLInputElement | null)?.type === "search";
     if (route === "publicProfile" && param !== undefined) {
-      const id = String(param);
-      show({ route: "publicProfile", identifier: id });
-      const targetPath = pathFor(route, undefined, id);
-      if (window.location.pathname !== targetPath) {
-        history.pushState(null, "", targetPath);
-      }
+      const identifier = String(param);
+      open({ route, identifier }, pathFor(route, undefined, identifier), { instant });
       return;
     }
-
     const canonicalRoute = route === "leaderboard" ? "scaleGuessLeaderboard" : route;
-    show({ route: canonicalRoute, category });
-
-    const targetPath = pathFor(canonicalRoute, category);
-
-    if (`${window.location.pathname}${window.location.search}` !== targetPath) {
-      history.pushState(null, "", targetPath);
-    }
+    open({ route: canonicalRoute, category }, pathFor(canonicalRoute, category), { instant });
   };
 
   // Auth opens in place over a game or leaderboard, so a finished match is not lost
@@ -193,11 +117,6 @@ export function App() {
     currentRoute === "notColorBlindLeaderboard" ||
     currentRoute === "humanBenchmarkLeaderboard" ||
     currentRoute === "leaderboard";
-
-  const pageKey =
-    currentRoute === "publicProfile"
-      ? `publicProfile-${publicProfileIdentifier || 1}`
-      : currentRoute;
 
   const lastLeaderboardRef = useRef<AppRoute>("scaleGuessLeaderboard");
   useEffect(() => {
@@ -217,14 +136,9 @@ export function App() {
     link.href = SITE_ORIGIN + (currentRoute === "publicProfile" ? window.location.pathname : pathFor(currentRoute));
   }, [currentRoute, publicProfileIdentifier]);
 
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pageKey]);
-
   return (
     <MotionConfig reducedMotion={reduced ? "always" : "never"}>
       <SmoothScroll enabled={currentRoute === "home" || currentRoute === "profile" || currentRoute === "publicProfile" || currentRoute.toLowerCase().endsWith("leaderboard")} />
-      {wipe && <RouteWipe key={wipe.id} game={wipe.game} />}
       <div className="min-h-svh flex flex-col">
         <AppHeader
           currentRoute={currentRoute}
@@ -235,7 +149,8 @@ export function App() {
           onSearchChange={setSearchQuery}
         />
 
-        <PageWrapper key={pageKey}>
+        <div id="page" className="flex-1 flex flex-col">
+        <PageWrapper key={PAGES.frameOf(routeState)} enter={routeState.enter}>
           <LoadError>
           <Suspense fallback={<PageSkeleton />}>
           {currentRoute === "login" || currentRoute === "register" ? (
@@ -296,9 +211,10 @@ export function App() {
           )}
           </Suspense>
           </LoadError>
+          {currentRoute === "home" ? <HomeFooter onNavigate={navigateTo} /> : <Footer />}
         </PageWrapper>
+        </div>
 
-        {currentRoute === "home" ? <HomeFooter onNavigate={navigateTo} /> : <Footer />}
         <AuthModal />
       </div>
     </MotionConfig>

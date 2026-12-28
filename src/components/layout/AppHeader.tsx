@@ -24,15 +24,15 @@ function SearchField({
   collapsible = false,
 }: {
   value: string;
-  /** Icon width until focused or filled. */
+  /** An icon until focused or filled. */
   collapsible?: boolean;
   onChange: (query: string) => void;
   className?: string;
 }) {
   return (
-    <div className="relative">
+    <div className={collapsible ? "search-pop" : "relative"} data-open={!!value || undefined}>
       <Search
-        className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+        className="size-4 z-10 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
         aria-hidden="true"
       />
       <input
@@ -47,13 +47,7 @@ function SearchField({
             onChange("");
           }
         }}
-        className={`field pl-9 ${
-          collapsible
-            ? `transition-[width] duration-200 ${
-                value ? "!w-70 pr-11" : "!w-10 pr-0 cursor-pointer placeholder:text-transparent focus:!w-70 focus:pr-11 focus:cursor-text focus:placeholder:text-muted-foreground"
-              }`
-            : "pr-11"
-        } ${className}`}
+        className={`field ${collapsible ? "" : "pl-9 pr-11"} ${className}`}
       />
       {value && (
         <button
@@ -83,7 +77,7 @@ export function AppHeader({
   searchQuery,
   onSearchChange,
 }: AppHeaderProps) {
-  const { user, isAuthenticated, openLogin, logout, signOutFailed } = useAuth();
+  const { user, isAuthenticated, isLoading, openLogin, logout, signOutFailed } = useAuth();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const signedInUser = isAuthenticated ? user : null;
   const isLeaderboard = LEADERBOARDS.some((l) => l.route === currentRoute);
@@ -106,7 +100,7 @@ export function AppHeader({
       id={id}
       onClick={onClick}
       aria-current={active ? "page" : undefined}
-      className="type-ui relative h-14 px-3 text-soft hover:text-foreground transition-colors duration-120 aria-[current]:text-foreground"
+      className="type-ui relative h-14 px-3 text-soft hover:text-foreground transition-colors aria-[current]:text-foreground"
     >
       {label}
       {active && <motion.span layoutId="nav-ink" className="absolute inset-x-0 -bottom-px h-1 bg-tangerine" transition={SPRING} />}
@@ -128,7 +122,8 @@ export function AppHeader({
   );
 
   return (
-    <header className="app-header sticky top-0 z-30 h-14 px-4 sm:px-6 lg:px-8 flex items-center gap-2 max-[359px]:gap-0.5 lg:gap-6 bg-section border-b">
+    // layoutRoot: the header is sticky, so a scroll jump must not count as movement of the ink
+    <motion.header layoutRoot className="app-header sticky top-0 z-30 h-14 px-4 sm:px-6 lg:px-8 flex items-center gap-2 max-[359px]:gap-0.5 lg:gap-6 bg-section border-b">
       <button
         type="button"
         onClick={() => onNavigate("home")}
@@ -191,6 +186,12 @@ export function AppHeader({
             <LogOut />
           </button>
         </div>
+      ) : isLoading ? (
+        // A returning player: their name is on its way, so no "Sign in" in between
+        <div aria-hidden="true" className="late flex items-center gap-2 h-11 px-1.5 lg:pr-14 ml-auto lg:ml-0">
+          <span className="skeleton size-8 !rounded-full" />
+          <span className="skeleton w-20 h-4 hidden lg:block" />
+        </div>
       ) : (
         <div className="flex items-center gap-2 ml-auto lg:ml-0">
           <button type="button" onClick={onSignIn} className="btn btn-ghost">
@@ -220,7 +221,7 @@ export function AppHeader({
         open={isMenuOpen}
         onClose={() => setIsMenuOpen(false)}
         labelledBy="menu-title"
-        className="m-0 w-full max-h-svh rounded-none border-x-0 border-t-0"
+        className="dialog-sheet"
       >
         <div className="flex items-center justify-between h-14 shrink-0 px-4 sm:px-6 border-b">
           <h2 id="menu-title" className="type-heading">
@@ -273,6 +274,6 @@ export function AppHeader({
           )}
         </div>
       </Dialog>
-    </header>
+    </motion.header>
   );
 }
