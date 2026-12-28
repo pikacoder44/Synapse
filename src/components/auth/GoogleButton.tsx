@@ -1,7 +1,8 @@
 import React from "react";
 import { Loader2 } from "lucide-react";
 import { useGoogleLogin, useGoogleOAuth } from "@react-oauth/google";
-import { googleSignInError } from "@/lib/oauth";
+import { googleSignInError, startGoogleSignIn } from "@/lib/oauth";
+import { googleScript } from "@/lib/googleScript";
 
 interface GoogleButtonProps {
   onAccessTokenSuccess: (token: string) => void;
@@ -29,11 +30,20 @@ export const GoogleButton: React.FC<GoogleButtonProps> = ({
     onNonOAuthError: (err) => onError(googleSignInError(err.type)),
   });
 
+  // Without Google's script the call does nothing at all, so say why. Only on a click: no warning
+  // appears for someone who is not signing in with Google
   const handleClick = () => {
-    // Without Google's script the call does nothing at all, so say so
-    if (!scriptLoadedSuccessfully) return onError(googleSignInError("not_loaded"));
-    onError(null);
-    signIn();
+    const { google } = window as { google?: { accounts?: { oauth2?: { initTokenClient?: unknown } } } };
+    startGoogleSignIn(
+      {
+        loaded: scriptLoadedSuccessfully,
+        failed: googleScript.failed,
+        hasApi: typeof google?.accounts?.oauth2?.initTokenClient === "function",
+        online: navigator.onLine,
+      },
+      () => signIn(),
+      onError,
+    );
   };
 
   return (

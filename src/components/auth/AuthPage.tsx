@@ -10,7 +10,8 @@ import { validateUsername } from "../../lib/authApi";
 import { newPasswordProblem, PASSWORD_HINT } from "../../lib/passwordRules";
 import { FieldError, RevealButton } from "./fields";
 import { ResetPasswordForm } from "./ResetPasswordForm";
-import { githubAuthorizeUrl, newOAuthState } from "@/lib/oauth";
+import { BLOCKED_SIGN_IN, BLOCKED_SIGN_IN_HELP, githubAuthorizeUrl, newOAuthState } from "@/lib/oauth";
+import { reloadKeepingMatch } from "@/lib/matchAtRisk";
 
 /* ─────────────────────── Types ─────────────────────── */
 
@@ -138,6 +139,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
   };
 
+  // A server error takes precedence in the alert, so an old one would hide what Google just said
+  const handleGoogleError = (message: string | null) => {
+    clearError();
+    setGoogleError(message);
+  };
+
   const handleGoogleAccessToken = async (accessToken: string) => {
     clearError();
     setSuccessMessage(null);
@@ -236,7 +243,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         className="mb-6"
       />
 
-      <div id="auth-panel" role="tabpanel" aria-label={mode === "login" ? "Sign in" : "Create account"}>
+      <div id="auth-panel" tabIndex={-1} role="tabpanel" aria-label={mode === "login" ? "Sign in" : "Create account"}>
         {(successMessage || notice) && (
           <p role="status" className="type-ui mb-4 flex items-center gap-2">
             <Check className="w-4 h-4 shrink-0" />
@@ -247,16 +254,27 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         {shownError && (
           <div
             key={shownError}
-            role="alert"
             className="anim-shake type-ui mb-4 pl-3 border-l-[3px] border-destructive text-destructive flex items-center justify-between gap-2"
           >
-            {shownError}
+            <div>
+              <div role="alert">
+                <p>{shownError}</p>
+                {shownError === BLOCKED_SIGN_IN && <p className="type-caption mt-1.5">{BLOCKED_SIGN_IN_HELP}</p>}
+              </div>
+              {shownError === BLOCKED_SIGN_IN && (
+                <button type="button" onClick={() => reloadKeepingMatch((q) => window.confirm(q), () => window.location.reload())} className="btn btn-secondary mt-2">
+                  Refresh page
+                </button>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => {
                 clearError();
                 setGoogleError(null);
                 setClientErrors({});
+                // This button is about to go; keep the keyboard where it was
+                document.getElementById("auth-panel")?.focus();
               }}
               aria-label="Dismiss error"
               className="btn btn-ghost btn-icon"
@@ -269,7 +287,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         <div className="flex flex-col gap-2">
           <GoogleButton
             onAccessTokenSuccess={handleGoogleAccessToken}
-            onError={setGoogleError}
+            onError={handleGoogleError}
             isLoading={socialLoading === "google"}
             disabled={anyLoading && socialLoading !== "google"}
           />

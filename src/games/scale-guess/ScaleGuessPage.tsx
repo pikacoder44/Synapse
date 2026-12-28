@@ -2,6 +2,8 @@ import { useState, useCallback, useEffect, type ReactNode } from "react";
 import { Counter } from "@/motion/Counter";
 import { loadSilhouette, useSilhouette } from "@/lib/silhouettes";
 import { useGame } from "@/game/useGame";
+import { useAuth } from "@/context/AuthContext";
+import { useHeldMatch } from "@/lib/matchAtRisk";
 import { ScaleGuessCanvas } from "./ScaleGuessCanvas";
 import { ResultPanel } from "@/components/game/ResultPanel";
 import { CategoryModal } from "./components/CategoryModal";
@@ -28,6 +30,8 @@ export function ScaleGuessPage({
   const game = useGame();
   const { state } = game;
   const playing = state?.phase === "PLAYING";
+  const { isAuthenticated } = useAuth();
+  useHeldMatch(!isAuthenticated && !!state?.rounds.length);
 
   const refArt = useSilhouette(state?.puzzle.reference.svgUrl);
   const targetArt = useSilhouette(state?.puzzle.target.svgUrl);

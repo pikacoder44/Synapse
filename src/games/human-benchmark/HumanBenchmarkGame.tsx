@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, type MouseEvent, type ReactNode } from "react";
 import { GuestPrompt } from "@/components/game/GuestPrompt";
+import { useHeldMatch } from "@/lib/matchAtRisk";
 import { MatchStage } from "@/components/result/MatchStage";
 import { ArcadeButton } from "@/components/common/ArcadeButton";
 import { useSequence } from "@/motion/useSequence";
@@ -50,6 +51,7 @@ export function HumanBenchmarkGame({
   const [targetColor, setTargetColor] = useState<TargetColor>(TARGET_COLORS[0]);
   const [roundResults, setRoundResults] = useState<RoundResult[]>([]);
   const [latestRoundResult, setLatestRoundResult] = useState<RoundResult | null>(null);
+  useHeldMatch(!isAuthenticated && roundResults.length > 0);
 
   // High-resolution timer refs to prevent React state latency
   const readyStartTimeRef = useRef<number>(0);

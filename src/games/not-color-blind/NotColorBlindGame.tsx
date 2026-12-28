@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } fro
 import { X } from "lucide-react";
 import { Dialog } from "@/components/common/Dialog";
 import { GuestPrompt } from "@/components/game/GuestPrompt";
+import { useHeldMatch } from "@/lib/matchAtRisk";
 import { MatchStage } from "@/components/result/MatchStage";
 import { useSequence } from "@/motion/useSequence";
 import { Counter } from "@/motion/Counter";
@@ -67,6 +68,7 @@ export function NotColorBlindGame({
   const [currentRound, setCurrentRound] = useState<number>(1);
   const [roundScores, setRoundScores] = useState<number[]>([]);
   const [rounds, setRounds] = useState<NotColorBlindRoundRecord[]>([]);
+  useHeldMatch(!isAuthenticated && rounds.length > 0);
   const [totalScore, setTotalScore] = useState<number>(0);
 
   // Active round state
