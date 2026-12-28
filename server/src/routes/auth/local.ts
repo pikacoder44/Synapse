@@ -4,16 +4,21 @@ import pool from "../../db.js";
 import { UserRow, publicUser, isHttpUrl } from "./utils.js";
 import { endSessionCookie, revokeToken, startSession } from "../../session.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
+import { accountKey, clientKey } from "../../limitKeys.js";
+import { passwordProblem } from "../../validate.js";
+import { describeDbError } from "../../logSafe.js";
 import { isAvatarStorageUrl } from "../../avatarStorage.js";
 
 const router = Router();
 
-const loginName = (req: Request) => String(req.body?.username ?? "").trim().toLowerCase().slice(0, 100);
+const loginName = (req: Request) => accountKey(req.body?.username);
 const registerLimit = rateLimit({ name: "register", max: 10, windowSeconds: 3600 });
-// Per address and account, then per address alone against spraying many names
+// Per address and account, per address alone against spraying many names, then per account
+// against many addresses. That one comes last, so a blocked address spends none of its budget
 const loginLimits = [
-  rateLimit({ name: "login", max: 10, windowSeconds: 900, key: (req) => `${req.ip}:${loginName(req)}` }),
+  rateLimit({ name: "login", max: 10, windowSeconds: 900, key: (req) => `${clientKey(req.ip)}:${loginName(req)}` }),
   rateLimit({ name: "login-ip", max: 60, windowSeconds: 900 }),
+  rateLimit({ name: "login-account", max: 30, windowSeconds: 900, key: loginName, failClosed: true }),
 ];
 // Compared against when there is no account, so both cases take the same time
 const NO_USER_HASH = bcrypt.hashSync("no-such-user", 12);
@@ -23,11 +28,11 @@ const NO_USER_HASH = bcrypt.hashSync("no-such-user", 12);
 // ---------------------------------------------------------------------------
 /**
  * Register a new user with username and password.
- * Profile picture, name, and email are completely optional.
- * Body: { username: string, password: string, email?: string, name?: string, avatarUrl?: string }
+ * Profile picture and name are optional; an email is not accepted.
+ * Body: { username: string, password: string, name?: string, avatarUrl?: string }
  */
 router.post("/register", registerLimit, async (req: Request, res: Response): Promise<void> => {
-  const { username, password, email, name, avatarUrl } = req.body ?? {};
+  const { username, password, name, avatarUrl } = req.body ?? {};
 
   // --- Validation ---
   if (typeof username !== "string" || username.trim().length === 0) {
@@ -46,19 +51,10 @@ router.post("/register", registerLimit, async (req: Request, res: Response): Pro
     });
     return;
   }
-  if (typeof password !== "string" || password.length < 4 || password.length > 200) {
-    res.status(400).json({ error: "Password must be at least 4 characters." });
+  const passwordError = passwordProblem(password, cleanUsername);
+  if (passwordError) {
+    res.status(400).json({ error: passwordError });
     return;
-  }
-
-  let cleanEmail: string | null = null;
-  if (typeof email === "string" && email.trim().length > 0) {
-    cleanEmail = email.trim().toLowerCase();
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(cleanEmail)) {
-      res.status(400).json({ error: "Please enter a valid email address." });
-      return;
-    }
   }
 
   const cleanName: string | null =
@@ -83,12 +79,13 @@ router.post("/register", registerLimit, async (req: Request, res: Response): Pro
     const { rows } = await pool.query<UserRow>(
       `INSERT INTO users (username, password, email, name, avatar_url)
        VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, username, name, email, avatar_url, google_id, github_id, email_verified, created_at`,
-      [cleanUsername, hashedPassword, cleanEmail, cleanName, cleanAvatarUrl],
+       RETURNING id, username, name, email, password, avatar_url, google_id, github_id, email_verified, created_at`,
+      // No email: an unproved one would stop its owner signing in with Google or GitHub
+      [cleanUsername, hashedPassword, null, cleanName, cleanAvatarUrl],
     );
 
     const newUser = rows[0];
-    startSession(req, res, newUser.id, newUser.username);
+    startSession(req, res, newUser);
     res.status(201).json({ user: publicUser(newUser) });
   } catch (err: unknown) {
     const errObj = err as {
@@ -106,7 +103,7 @@ router.post("/register", registerLimit, async (req: Request, res: Response): Pro
       res.status(409).json({ error: "Username is already taken." });
       return;
     }
-    console.error("Register error:", err);
+    console.error("Register error:", describeDbError(err));
     res.status(500).json({ error: "An unexpected database error occurred." });
   }
 });
@@ -138,26 +135,18 @@ router.post("/login", ...loginLimits, async (req: Request, res: Response): Promi
   );
   const user = rows[0] as UserRow | undefined;
 
-  // If user signed up via OAuth without a local password
-  if (user && !user.password) {
-    const provider = user.google_id ? "Google" : user.github_id ? "GitHub" : "OAuth";
-    res.status(400).json({
-      error:
-        `This account was created with ${provider}. Please use "Continue with ${provider}" to sign in.`,
+  // An unknown name and a Google or GitHub account take the same path and the same time as a wrong
+  // password, and get the same answer: none of the three is revealed
+  const passwordMatch = await bcrypt.compare(password, user?.password || NO_USER_HASH);
+
+  if (!user?.password || !passwordMatch) {
+    res.status(401).json({
+      error: "Invalid username or password. If you signed up with Google or GitHub, use that button.",
     });
     return;
   }
 
-  // Constant-time comparison to prevent user-enumeration via timing
-  const passwordToCheck = user?.password ?? NO_USER_HASH;
-  const passwordMatch = await bcrypt.compare(password, passwordToCheck);
-
-  if (!user || !passwordMatch) {
-    res.status(401).json({ error: "Invalid username/email or password." });
-    return;
-  }
-
-  startSession(req, res, user.id, user.username);
+  startSession(req, res, user);
   res.status(200).json({ user: publicUser(user) });
 });
 
@@ -184,7 +173,7 @@ router.post("/session", async (req: Request, res: Response): Promise<void> => {
     return;
   }
   await revokeToken(req.sessionToken);
-  startSession(req, res, rows[0].id, rows[0].username, Math.max(1, exp - Math.floor(Date.now() / 1000)));
+  startSession(req, res, rows[0], Math.max(1, exp - Math.floor(Date.now() / 1000)));
   res.status(200).json({ user: publicUser(rows[0]) });
 });
 
@@ -216,7 +205,7 @@ router.get("/me", async (req: Request, res: Response): Promise<void> => {
 
     res.status(200).json({ user: publicUser(user) });
   } catch (err: unknown) {
-    console.error("Get /me error:", err);
+    console.error("Get /me error:", describeDbError(err));
     res.status(500).json({ error: "Database query failed." });
   }
 });

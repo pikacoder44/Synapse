@@ -15,6 +15,8 @@ export interface UserRow {
   locale?: string | null;
   created_at: string;
   updated_at?: string;
+  session_version?: number | null;
+  recovery_key_hash?: string | null;
 }
 
 export function publicUser(user: UserRow) {
@@ -32,6 +34,7 @@ export function publicUser(user: UserRow) {
     familyName: user.family_name || undefined,
     locale: user.locale || undefined,
     createdAt: user.created_at,
+    hasPassword: Boolean(user.password),
   };
 }
 
@@ -46,7 +49,7 @@ export function sanitizeUsername(raw: string): string {
 export const isHttpUrl = (value: string) => value.length <= 2048 && /^https?:\/\//i.test(value);
 
 /** Google and GitHub sign-ins only join an existing account whose address was proved. */
-export const LINK_REFUSED = "An account with this email already exists. Sign in with your password.";
+export const LINK_REFUSED = "An account with this email already exists. Sign in the way you first did.";
 
 /**
  * The address a provider sign-in may add to the account: only when the account has none and no

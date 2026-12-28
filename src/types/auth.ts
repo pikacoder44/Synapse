@@ -7,6 +7,8 @@ export interface User {
   profilePicture?: string;
   googleId?: string;
   githubId?: string;
+  /** False for Google or GitHub only accounts. */
+  hasPassword?: boolean;
   emailVerified?: boolean;
   givenName?: string;
   familyName?: string;

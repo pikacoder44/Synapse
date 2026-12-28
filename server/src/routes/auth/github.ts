@@ -3,6 +3,7 @@ import pool, { isUsingMemoryStore } from "../../db.js";
 import { UserRow, publicUser, sanitizeUsername, LINK_REFUSED, emailToAdd } from "./utils.js";
 import { startSession } from "../../session.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
+import { describeDbError } from "../../logSafe.js";
 
 const router = Router();
 
@@ -16,32 +17,6 @@ const githubClientSecret =
   process.env.GITHUB_CLIENT_SECRET || process.env.CLIENT_SECRET || "";
 
 // ---------------------------------------------------------------------------
-// GET /github (Initiate OAuth Redirect)
-// ---------------------------------------------------------------------------
-router.get("/github", (req: Request, res: Response): void => {
-  if (!githubClientId) {
-    res.status(400).json({
-      error: "GITHUB_CLIENT_ID is not configured on the server.",
-    });
-    return;
-  }
-
-  const redirectUri =
-    (typeof req.query.redirect_uri === "string" && req.query.redirect_uri) ||
-    `${req.protocol}://${req.get("host")}/api/auth/github/callback`;
-
-  const authUrl = `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(
-    githubClientId,
-  )}&scope=read:user,user:email&redirect_uri=${encodeURIComponent(redirectUri)}`;
-
-  if (req.accepts("html")) {
-    res.redirect(authUrl);
-  } else {
-    res.json({ url: authUrl });
-  }
-});
-
-// ---------------------------------------------------------------------------
 // GET /github/callback & GET /callback
 // ---------------------------------------------------------------------------
 export async function handleGitHubCallback(
@@ -52,8 +27,10 @@ export async function handleGitHubCallback(
   const clientOrigin = (process.env.CORS_ORIGIN || "http://localhost:5173").split(",")[0].trim();
   const state = typeof req.query.state === "string" ? req.query.state : "";
 
+  // A refusal (the player pressed Cancel) goes back with its state too, so the app can tell
   if (!code) {
-    res.redirect(`${clientOrigin}/?auth_error=missing_github_code`);
+    const error = typeof req.query.error === "string" ? req.query.error : "missing_github_code";
+    res.redirect(`${clientOrigin}/?error=${encodeURIComponent(error)}&state=${encodeURIComponent(state)}`);
     return;
   }
 
@@ -189,7 +166,7 @@ export async function handleGitHubAuth(
             }
           }
         } catch (emailErr) {
-          console.warn("[GitHub Auth] Could not retrieve private email:", emailErr);
+          console.warn("[GitHub Auth] Could not retrieve private email:", (emailErr as Error).name);
         }
       }
     } else if (isUsingMemoryStore && (mock || !githubClientId || !githubClientSecret)) {
@@ -203,10 +180,11 @@ export async function handleGitHubAuth(
       profileName = "GitHub Explorer";
       profileEmail = "explorer+github@scale.app";
       avatarUrl = "https://avatars.githubusercontent.com/u/9919?v=4";
+    } else if (!githubClientId || !githubClientSecret) {
+      res.status(503).json({ error: "GitHub sign-in is not available right now." });
+      return;
     } else {
-      res.status(400).json({
-        error: "GitHub authorization code or access token is required.",
-      });
+      res.status(400).json({ error: "GitHub authorization code is required." });
       return;
     }
 
@@ -245,7 +223,8 @@ export async function handleGitHubAuth(
         [profileEmail],
       );
       user = emailRows[0];
-      if (user && !user.email_verified) {
+      // Nor may an address move an account that already has a GitHub identity to another one
+      if (user && (!user.email_verified || (user.github_id && user.github_id !== githubId))) {
         res.status(409).json({ error: LINK_REFUSED });
         return;
       }
@@ -298,10 +277,14 @@ export async function handleGitHubAuth(
       return;
     }
 
-    startSession(req, res, user.id, user.username);
+    startSession(req, res, user);
     res.status(200).json({ user: publicUser(user) });
   } catch (err: unknown) {
-    console.error("GitHub auth error:", err);
+    console.error("GitHub auth error:", describeDbError(err));
+    if ((err as { code?: string }).code === "23505") {
+      res.status(409).json({ error: "That account was just created or linked elsewhere. Try again." });
+      return;
+    }
     res.status(500).json({ error: "GitHub authentication failed." });
   }
 }

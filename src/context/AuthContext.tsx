@@ -14,6 +14,7 @@ import {
 } from "../lib/authApi";
 
 import { UNAUTHORIZED_EVENT } from "../lib/apiConfig";
+import { readOAuthReturn } from "../lib/oauth";
 
 /** Earlier versions kept the token here. It is exchanged for the cookie once, then removed. */
 const LEGACY_TOKEN_KEY = "scaleguess_auth_token";
@@ -154,26 +155,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     restoreSession();
 
-    // Handle incoming GitHub OAuth callback code (?code=...)
+    // Back from GitHub: a code to exchange, or why there is none
     try {
-      const urlParams = new URLSearchParams(window.location.search);
-      const githubCode = urlParams.get("code");
-      // Only a sign-in this browser started: a code from someone else's link is ignored
-      const expected = sessionStorage.getItem("synapse_oauth_state");
-      if (githubCode && expected && urlParams.get("state") === expected) {
+      const back = readOAuthReturn(window.location.search, sessionStorage.getItem("synapse_oauth_state"));
+      if (back) {
         sessionStorage.removeItem("synapse_oauth_state");
-        githubLogin({ code: githubCode })
-          .then((res) => {
-            persistSession(res.user);
-            const cleanUrl = window.location.pathname + window.location.hash;
-            window.history.replaceState(null, "", cleanUrl);
-          })
-          .catch((err) => {
-            console.error("GitHub OAuth code exchange error:", err);
-          });
+        window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+        // The player lands on a fresh page, so a failure opens the sign-in dialog to say so
+        const fail = (message: string) => {
+          setError(message);
+          setAuthView("login");
+        };
+        if ("code" in back) {
+          githubLogin({ code: back.code })
+            .then((res) => persistSession(res.user))
+            .catch((err: unknown) => {
+              fail(err instanceof AuthApiError ? err.message : "GitHub sign-in did not finish. Try again.");
+            });
+        } else if (back.message) {
+          fail(back.message);
+        }
       }
     } catch {
-      // Ignore URL parsing errors
+      // Storage blocked: no sign-in could have been started
     }
 
     return () => {

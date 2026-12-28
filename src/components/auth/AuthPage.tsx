@@ -1,13 +1,16 @@
-import React, { useEffect, useState } from "react";
-import { Eye, EyeOff, Check, ArrowLeft, Loader2, X } from "lucide-react";
+import React, { useState } from "react";
+import { Check, ArrowLeft, Loader2, X } from "lucide-react";
 import { Tabs } from "../common/Tabs";
 import { AnimatePresence, motion } from "motion/react";
 import { DUR } from "../../motion/tokens";
 import { useAuth } from "../../context/AuthContext";
 import { GoogleButton } from "./GoogleButton";
 import { GitHubButton } from "./GitHubButton";
-import { newSubmissionId } from "@/lib/apiConfig";
-import { validateUsername, validatePassword } from "../../lib/authApi";
+import { validateUsername } from "../../lib/authApi";
+import { newPasswordProblem, PASSWORD_HINT } from "../../lib/passwordRules";
+import { FieldError, RevealButton } from "./fields";
+import { ResetPasswordForm } from "./ResetPasswordForm";
+import { githubAuthorizeUrl, newOAuthState } from "@/lib/oauth";
 
 /* ─────────────────────── Types ─────────────────────── */
 
@@ -52,6 +55,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     confirmPassword?: string;
   }>({});
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [resetting, setResetting] = useState(false);
+  // Apart from successMessage, which turns the submit button into a check
+  const [notice, setNotice] = useState<string | null>(null);
+  // Set on leaving the reset form, so focus returns to the link that opened it
+  const [leftReset, setLeftReset] = useState(false);
+  const [googleError, setGoogleError] = useState<string | null>(null);
+  const shownError = serverError || googleError;
 
   /* Sync when parent changes initialMode */
   const [prevInitialMode, setPrevInitialMode] = useState(initialMode);
@@ -60,10 +70,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     setMode(initialMode);
     setClientErrors({});
   }
-  useEffect(() => {
-    clearError();
-  }, [initialMode, clearError]);
-
   const isUsernameValid = username.length > 0 && !validateUsername(username);
   const isConfirmValid =
     mode === "register" &&
@@ -76,6 +82,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const handleModeSwitch = (newMode: "login" | "register") => {
     setMode(newMode);
     clearError();
+    setGoogleError(null);
     setClientErrors({});
     setSuccessMessage(null);
     // The hash opens the auth dialog, so on the full page it would cover the form
@@ -90,7 +97,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     } = {};
     const userErr = validateUsername(username);
     if (userErr) errors.username = userErr;
-    const passErr = validatePassword(password);
+    // Signing in applies no rules: older, shorter passwords still work
+    const passErr = mode === "register" ? newPasswordProblem(password, username) : password ? null : "Password is required.";
     if (passErr) errors.password = passErr;
     if (mode === "register") {
       if (!confirmPassword)
@@ -105,7 +113,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     clearError();
+    setGoogleError(null);
     setSuccessMessage(null);
+    setNotice(null);
     if (!validateForm()) return;
     if (mode === "login") {
       const ok = await login(username, password);
@@ -128,24 +138,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
   };
 
-  const handleGoogleCredential = async (credential: string) => {
-    clearError();
-    setSuccessMessage(null);
-    setSocialLoading("google");
-    try {
-      const ok = await loginWithGoogle({ credential });
-      if (ok) {
-        setSuccessMessage("Signed in with Google!");
-        setTimeout(() => {
-          onSuccess?.();
-          onClose?.();
-        }, 600);
-      }
-    } finally {
-      setSocialLoading(null);
-    }
-  };
-
   const handleGoogleAccessToken = async (accessToken: string) => {
     clearError();
     setSuccessMessage(null);
@@ -164,19 +156,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
   };
 
-  const handleGoogleError = (errorMsg?: string) => {
-    setSocialLoading(null);
-    if (
-      errorMsg &&
-      !errorMsg.includes("user_closed_popup") &&
-      !errorMsg.includes("popup_closed_by_user")
-    ) {
-      console.warn("Google authentication error:", errorMsg);
-    }
-  };
-
   const handleGitHubLogin = async () => {
     clearError();
+    setGoogleError(null);
     setSuccessMessage(null);
     setSocialLoading("github");
     try {
@@ -186,12 +168,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         githubClientId.trim() &&
         githubClientId !== "your-github-client-id"
       ) {
-        // Build clean origin strictly matching GitHub App settings (http://localhost:5173)
-        const redirectUri = window.location.origin.replace(/\/$/, "");
-
-        const state = newSubmissionId();
+        const state = newOAuthState();
         sessionStorage.setItem("synapse_oauth_state", state);
-        window.location.href = `https://github.com/login/oauth/authorize?client_id=${githubClientId.trim()}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=read:user,user:email&state=${state}`;
+        window.location.href = githubAuthorizeUrl(githubClientId, window.location.origin, state);
         return;
       }
 
@@ -215,6 +194,21 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
   /* ─────────────── Render ─────────────── */
   const Heading = isModal ? "h2" : "h1";
+
+  if (resetting) {
+    return (
+      <ResetPasswordForm
+        Heading={Heading}
+        initialUsername={username}
+        onDone={(message) => {
+          setResetting(false);
+          setLeftReset(true);
+          setPassword("");
+          setNotice(message);
+        }}
+      />
+    );
+  }
 
   return (
     <div>
@@ -243,24 +237,25 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       />
 
       <div id="auth-panel" role="tabpanel" aria-label={mode === "login" ? "Sign in" : "Create account"}>
-        {successMessage && (
+        {(successMessage || notice) && (
           <p role="status" className="type-ui mb-4 flex items-center gap-2">
             <Check className="w-4 h-4 shrink-0" />
-            {successMessage}
+            {successMessage || notice}
           </p>
         )}
 
-        {serverError && (
+        {shownError && (
           <div
-            key={serverError}
+            key={shownError}
             role="alert"
             className="anim-shake type-ui mb-4 pl-3 border-l-[3px] border-destructive text-destructive flex items-center justify-between gap-2"
           >
-            {serverError}
+            {shownError}
             <button
               type="button"
               onClick={() => {
                 clearError();
+                setGoogleError(null);
                 setClientErrors({});
               }}
               aria-label="Dismiss error"
@@ -273,9 +268,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
         <div className="flex flex-col gap-2">
           <GoogleButton
-            onCredentialSuccess={handleGoogleCredential}
             onAccessTokenSuccess={handleGoogleAccessToken}
-            onError={handleGoogleError}
+            onError={setGoogleError}
             isLoading={socialLoading === "google"}
             disabled={anyLoading && socialLoading !== "google"}
           />
@@ -345,11 +339,30 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 className="field pr-12"
                 disabled={anyLoading}
                 aria-invalid={!!clientErrors.password}
-                aria-describedby={clientErrors.password ? "password-error" : undefined}
+                aria-describedby={clientErrors.password ? "password-error" : mode === "register" ? "password-hint" : undefined}
               />
               <RevealButton shown={showPassword} onToggle={() => setShowPassword((s) => !s)} />
             </div>
             <FieldError id="password-error" text={clientErrors.password} />
+            {mode === "register" ? (
+              !clientErrors.password && <p id="password-hint" className="type-caption mt-1.5">{PASSWORD_HINT}</p>
+            ) : (
+              <button
+                type="button"
+                autoFocus={leftReset}
+                onClick={() => {
+                  clearError();
+                  setGoogleError(null);
+                  setClientErrors({});
+                  setSuccessMessage(null);
+                  setResetting(true);
+                }}
+                disabled={anyLoading}
+                className="btn btn-ghost -ml-4 mt-1"
+              >
+                Forgot password?
+              </button>
+            )}
           </div>
 
           <AnimatePresence initial={false}>
@@ -434,25 +447,3 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     </div>
   );
 };
-
-function FieldError({ id, text }: { id: string; text?: string }) {
-  if (!text) return null;
-  return (
-    <p id={id} role="alert" className="anim-slide-l mt-1.5 text-[13px] text-destructive">
-      {text}
-    </p>
-  );
-}
-
-function RevealButton({ shown, onToggle }: { shown: boolean; onToggle: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-label={shown ? "Hide password" : "Show password"}
-      className="btn btn-ghost btn-icon absolute right-0.5 top-0.5"
-    >
-      {shown ? <EyeOff /> : <Eye />}
-    </button>
-  );
-}

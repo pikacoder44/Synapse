@@ -111,14 +111,42 @@ export async function updateUserProfile(
       "Content-Type": "application/json",
     },
     body: JSON.stringify(payload),
+    // Covers sending a picture on a slow link plus the server storing it
+    signal: AbortSignal.timeout(30_000),
   });
   return handleResponse<ProfileUpdate>(res);
+}
+
+/** Body of a password write: the server answers 204 or an error to show. */
+async function passwordWrite(path: string, body: Record<string, string>): Promise<Response> {
+  const res = await apiFetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) await handleResponse(res);
+  return res;
+}
+
+/** Ends every other session and drops the recovery key. */
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  await passwordWrite(`/api/auth/password`, { currentPassword, newPassword });
+}
+
+/** The answer is the only time the key is readable. */
+export async function createRecoveryKey(currentPassword: string): Promise<string> {
+  const res = await passwordWrite(`/api/auth/password/recovery-key`, { currentPassword });
+  return ((await res.json()) as { recoveryKey: string }).recoveryKey;
+}
+
+export async function resetPassword(username: string, recoveryKey: string, newPassword: string): Promise<void> {
+  await passwordWrite(`/api/auth/password/reset`, { username: username.trim(), recoveryKey: recoveryKey.trim(), newPassword });
 }
 
 /**
  * Client-side validation matching backend server rules:
  * - username: 1–32 characters, alphanumeric, underscores, hyphens only
- * - password: minimum 4 characters
+ * - new passwords: see passwordRules.ts
  */
 export function validateUsername(username: string): string | null {
   const clean = username.trim();
@@ -127,11 +155,5 @@ export function validateUsername(username: string): string | null {
   if (!/^[a-zA-Z0-9_-]+$/.test(clean)) {
     return "Username may only contain letters, numbers, underscores, and hyphens.";
   }
-  return null;
-}
-
-export function validatePassword(password: string): string | null {
-  if (!password) return "Password is required.";
-  if (password.length < 4) return "Password must be at least 4 characters.";
   return null;
 }

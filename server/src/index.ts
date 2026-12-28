@@ -152,8 +152,10 @@ app.use((_req: Request, res: Response) => {
 // Global error handler
 // ---------------------------------------------------------------------------
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-  console.error('Unhandled server error:', err);
   const status = err.status >= 400 && err.status < 500 ? err.status : 500;
+  // Never the error object: a body parser's carries the request body, passwords included
+  if (status === 500) console.error('Unhandled server error:', err?.stack);
+  else console.warn(`Request refused: ${status} ${err.type ?? ''}`);
   res.status(status).json({
     error: status === 413 ? 'Request is too large.' : status < 500 ? 'Invalid request.' : 'Something went wrong. Try again.',
   });

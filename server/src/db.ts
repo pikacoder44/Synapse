@@ -51,6 +51,8 @@ if (isPlaceholderUrl) {
     created_at: string;
     updated_at: string;
     is_history_public?: boolean;
+    session_version?: number;
+    recovery_key_hash?: string | null;
   }
 
   interface MemoryGameResult {
@@ -287,6 +289,8 @@ if (isPlaceholderUrl) {
           locale: locale ? String(locale) : null,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
+          session_version: 0,
+          recovery_key_hash: null,
         };
         memoryUsers.push(newUser);
         return { rows: [newUser as unknown as T] };
@@ -339,6 +343,26 @@ if (isPlaceholderUrl) {
         const id = Number(values[0]);
         const user = memoryUsers.find((u) => u.id === id);
         return { rows: user ? [user as unknown as T] : [] };
+      }
+
+      // Password change and recovery (routes/auth/password.ts): each checks and writes in one step
+      if (normalized.startsWith('UPDATE users SET password = $1, recovery_key_hash = NULL')) {
+        const byKey = normalized.includes('recovery_key_hash = $3');
+        const user = memoryUsers.find((u) => u.password && (byKey
+          ? u.username.toLowerCase() === String(values[1]).toLowerCase() && u.recovery_key_hash === values[2]
+          : u.id === Number(values[1]) && (u.session_version ?? 0) === Number(values[2])));
+        if (!user) return { rows: [] };
+        user.password = String(values[0]);
+        user.recovery_key_hash = null;
+        user.session_version = (user.session_version ?? 0) + 1;
+        user.updated_at = new Date().toISOString();
+        return { rows: [user as unknown as T] };
+      }
+      if (normalized.startsWith('UPDATE users SET recovery_key_hash = $1')) {
+        const user = memoryUsers.find((u) => u.id === Number(values[1]) && u.password === values[2]);
+        if (!user) return { rows: [] };
+        user.recovery_key_hash = String(values[0]);
+        return { rows: [user as unknown as T] };
       }
 
       // UPDATE users SET ... WHERE id = ...
@@ -835,6 +859,9 @@ async function bootstrap(db: DbPool, step: (name: string) => void = () => {}): P
   await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS locale TEXT;`);
   await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();`);
   await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_history_public BOOLEAN DEFAULT TRUE;`);
+  // Raised to end every session of an account; the recovery key is only ever stored hashed
+  await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0;`);
+  await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS recovery_key_hash TEXT;`);
   
   // Make password nullable for OAuth/Google users
   if (schema.requiredColumns.has('users.password')) {

@@ -12,6 +12,31 @@ const truth: Record<string, number> = scaleTruth;
 const isNum = (v: unknown, min: number, max: number): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 
+export const MIN_PASSWORD_LENGTH = 12;
+/** bcrypt ignores everything after this many bytes. */
+export const MAX_PASSWORD_BYTES = 72;
+/** Only entries long enough to pass the length rule. Mirrored in src/lib/passwordRules.ts. */
+const COMMON_PASSWORDS = new Set([
+  'password1234', 'password12345', 'password123456', 'passwordpassword', 'password123!',
+  '123456789012', '1234567890123', '123456123456', '123123123123', '1q2w3e4r5t6y',
+  'qwertyuiop12', 'qwertyuiop123', 'qwerty123456', 'qwertyqwerty', 'asdfghjkl123',
+  'iloveyou1234', 'iloveyou12345', 'welcome12345', 'admin1234567', 'administrator',
+  'letmein12345', 'changeme1234', 'football1234', 'baseball1234', 'sunshine1234',
+  'trustno11234', 'abc123456789', 'abcdefghijkl', 'synapse12345', 'scaleguess123',
+]);
+
+/** Why a NEW password is refused, or null. Sign-in never applies this. */
+export function passwordProblem(password: unknown, username: string): string | null {
+  if (typeof password !== 'string' || [...password].length < MIN_PASSWORD_LENGTH) {
+    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
+  }
+  if (Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES) return 'Password is too long. Use a shorter one.';
+  const lower = password.toLowerCase();
+  if (lower === username.trim().toLowerCase()) return 'Password cannot be your username.';
+  if (COMMON_PASSWORDS.has(lower) || /^(.)\1+$/u.test(password)) return 'This password is too common.';
+  return null;
+}
+
 export function submissionId(value: unknown): string | null {
   return typeof value === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(value) ? value : null;
 }

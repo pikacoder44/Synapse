@@ -4,12 +4,13 @@ import pool from "../../db.js";
 import { UserRow, publicUser, sanitizeUsername, LINK_REFUSED, emailToAdd } from "./utils.js";
 import { startSession } from "../../session.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
+import { describeDbError } from "../../logSafe.js";
 
 const router = Router();
 
 const googleClientId =
+  // Not the generic CLIENT_ID: the GitHub route reads that too
   process.env.GOOGLE_CLIENT_ID ||
-  process.env.CLIENT_ID ||
   process.env.VITE_GOOGLE_CLIENT_ID ||
   "39468790277-loh0ppihjm67q0n2mq3f6925s75hlahe.apps.googleusercontent.com";
 const googleClient = new OAuth2Client(googleClientId);
@@ -52,7 +53,6 @@ export async function handleGoogleAuth(req: Request, res: Response): Promise<voi
       const allowedAudiences = [
         googleClientId,
         process.env.GOOGLE_CLIENT_ID,
-        process.env.CLIENT_ID,
         process.env.VITE_GOOGLE_CLIENT_ID,
       ].filter(Boolean) as string[];
 
@@ -77,8 +77,9 @@ export async function handleGoogleAuth(req: Request, res: Response): Promise<voi
       locale = (payload as any).locale
         ? String((payload as any).locale).trim()
         : null;
-    } catch (tokenErr: unknown) {
-      console.error("Google ID token verification failed:", tokenErr);
+    } catch {
+      // The library's messages quote the token and its claims
+      console.error("Google ID token verification failed");
       res.status(401).json({ error: "Google token verification failed." });
       return;
     }
@@ -142,8 +143,8 @@ export async function handleGoogleAuth(req: Request, res: Response): Promise<voi
       givenName = userInfo.given_name ? userInfo.given_name.trim() : null;
       familyName = userInfo.family_name ? userInfo.family_name.trim() : null;
       locale = userInfo.locale ? userInfo.locale.trim() : null;
-    } catch (err: unknown) {
-      console.error("Google access token verification error:", err);
+    } catch {
+      console.error("Google access token verification failed: request error");
       res
         .status(401)
         .json({ error: "Unable to contact Google to verify access token." });
@@ -181,10 +182,6 @@ export async function handleGoogleAuth(req: Request, res: Response): Promise<voi
 
       // Refresh name, email, and verification status if user already exists, but preserve custom avatar
       if (user) {
-        console.log(
-          `[Google Auth] Refreshing existing user id=${user.id} (${user.username}). Incoming avatarUrl:`,
-          avatarUrl,
-        );
         const added = await emailToAdd(user, profileEmail);
         // "Verified" describes the stored address: a different provider address proves nothing about it
         const proves = !!profileEmail && (added ?? user.email)?.toLowerCase() === profileEmail;
@@ -212,10 +209,6 @@ export async function handleGoogleAuth(req: Request, res: Response): Promise<voi
           ],
         );
         user = updatedRows[0] || user;
-        console.log(
-          `[Google Auth] User refreshed. Persisted avatar_url:`,
-          user.avatar_url,
-        );
       }
     }
 
@@ -226,17 +219,14 @@ export async function handleGoogleAuth(req: Request, res: Response): Promise<voi
         [profileEmail],
       );
       user = emailRows[0];
-      if (user && !user.email_verified) {
+      // Nor may an address move an account that already has a Google identity to another one
+      if (user && (!user.email_verified || (user.google_id && user.google_id !== googleId))) {
         res.status(409).json({ error: LINK_REFUSED });
         return;
       }
 
       // If existing user found by email, link their google_id, name, and verified status, but preserve custom avatar
       if (user) {
-        console.log(
-          `[Google Auth] Linking Google credentials to existing user id=${user.id} (${user.username}). Incoming avatarUrl:`,
-          avatarUrl,
-        );
         const { rows: updatedRows } = await pool.query<UserRow>(
           `UPDATE users
            SET google_id = $1,
@@ -261,10 +251,6 @@ export async function handleGoogleAuth(req: Request, res: Response): Promise<voi
           ],
         );
         user = updatedRows[0] || user;
-        console.log(
-          `[Google Auth] User linked. Persisted avatar_url:`,
-          user.avatar_url,
-        );
       }
     }
 
@@ -312,10 +298,10 @@ export async function handleGoogleAuth(req: Request, res: Response): Promise<voi
       return;
     }
 
-    startSession(req, res, user.id, user.username);
+    startSession(req, res, user);
     res.status(200).json({ user: publicUser(user) });
   } catch (err: unknown) {
-    console.error("Google login error:", err);
+    console.error("Google login error:", describeDbError(err));
     const errObj = err as {
       code?: string;
       message?: string;

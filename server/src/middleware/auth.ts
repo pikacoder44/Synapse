@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { isRevoked, readCookieToken, verifyToken, type JwtPayload } from '../session.js';
+import { isSessionLive, readCookieToken, verifyToken, type JwtPayload } from '../session.js';
 
 export type { JwtPayload };
 
@@ -37,7 +37,7 @@ export async function optionalAuth(req: Request, _res: Response, next: NextFunct
   const token = header?.startsWith('Bearer ') ? header.slice(7) : readCookieToken(req);
   const payload = token ? verifyToken(token) : null;
   // A database error here rejects, and Express answers 500: never treat it as signed in
-  if (token && payload && !(await isRevoked(token))) {
+  if (token && payload && (await isSessionLive(token, payload))) {
     req.user = payload;
     req.sessionToken = token;
   }
