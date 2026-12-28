@@ -61,6 +61,17 @@ const register = async (username: string) => {
 const inside = (block: string, i: number) => `${block}:${i.toString(16)}::1`;
 const count = (statuses: number[], wanted: number) => statuses.filter((s) => s === wanted).length;
 
+test('a username that is not text is refused and the server stays up', async () => {
+  const known = await register('odd_input');
+  for (const cookie of [undefined, known.device]) {
+    for (const username of [{ toString: 1 }, { toString: null, valueOf: null }, ['a'], 7, null]) {
+      const r = await call('/login', '198.51.100.77', { username, password: 'x' }, cookie);
+      assert.equal(r.status, 400, JSON.stringify(username));
+    }
+  }
+  assert.equal((await login(known.username, '198.51.100.78', PASSWORD)).status, 200);
+});
+
 test('one IPv6 /48 gets a third of an account\'s allowance, so cannot lock it out', async () => {
   const user = await register('v6_victim');
   const burst = await Promise.all(Array.from({ length: 40 }, (_, i) => login(user.username, inside('2001:db8:aaaa', i))));
@@ -96,6 +107,17 @@ test('Redis dropping out part way does not restart an account\'s count', async (
   }
   fake.mode = 'ok';
   assert.deepEqual([statuses[29], statuses[30]], [401, 429], statuses.join());
+});
+
+test('someone sharing a known browser\'s address cannot lock it out, and it stays capped', async () => {
+  const user = await register('same_nat');
+  const nat = '203.0.113.99';
+  for (let i = 0; i < 70; i++) await login(i < 11 ? user.username : `nat_spray_${i}`, nat);
+  assert.equal((await login(user.username, nat, PASSWORD)).status, 429, 'an unknown browser there waits');
+  assert.equal((await login(user.username, nat, PASSWORD, user.device)).status, 200);
+  const statuses: number[] = [];
+  for (let i = 0; i < 10; i++) statuses.push((await login(user.username, `192.0.2.${i + 200}`, 'wrong password!', user.device)).status);
+  assert.deepEqual([statuses[8], statuses[9]], [401, 429], 'moving address does not add to the device allowance');
 });
 
 test('a browser already signed in gets a device cookie, one allowance per session', async () => {

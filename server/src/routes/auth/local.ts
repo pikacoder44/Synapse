@@ -1,4 +1,4 @@
-import { Router, Request, Response, NextFunction } from "express";
+import { Router, Request, Response, NextFunction, RequestHandler } from "express";
 import bcrypt from "bcryptjs";
 import pool from "../../db.js";
 import { UserRow, publicUser, isHttpUrl } from "./utils.js";
@@ -13,21 +13,29 @@ const router = Router();
 
 const loginName = (req: Request) => accountKey(req.body?.username);
 const registerLimit = rateLimit({ name: "register", max: 10, windowSeconds: 3600 });
-// Per address and account, then per address alone against spraying many names. Both come first, so
-// a blocked address spends nothing of the account's allowance
-const loginLimits = [
-  rateLimit({ name: "login", max: 10, windowSeconds: 900, key: (req) => `${clientKey(req.ip)}:${loginName(req)}` }),
-  rateLimit({ name: "login-ip", max: 60, windowSeconds: 900 }),
-  accountLimit,
-];
+// For strangers. Per address and account, then per address alone against spraying many names. Both
+// come first, so a blocked address spends nothing of the account's allowance
+const addressAccountLimit = rateLimit({ name: "login", max: 10, windowSeconds: 900, key: (req) => `${clientKey(req.ip)}:${loginName(req)}` });
+const addressLimit = rateLimit({ name: "login-ip", max: 60, windowSeconds: 900 });
+// Then one IPv6 allocation takes at most a third of an account's shared allowance, and cannot walk its
+// /64s to try name after name
+const networkAccountLimit = rateLimit({ name: "login-net-account", max: 10, windowSeconds: 900, key: (req) => `${networkKey(req.ip)}:${loginName(req)}`, failClosed: true });
+const networkLimit = rateLimit({ name: "login-net", max: 300, windowSeconds: 900, key: (req) => networkKey(req.ip) });
 // Against many addresses: one allowance per account for browsers it does not know. Anyone can use it
 // up, so a browser that has signed in to the account before is counted on its own instead
 const strangerLimit = rateLimit({ name: "login-account", max: 30, windowSeconds: 900, key: loginName, failClosed: true });
+// For a known browser only, and apart from strangers' counts, which someone sharing its address could
+// fill. Each sign-in gives a new device id, so the second limit keeps the owner from doing so endlessly
 const deviceLimit = rateLimit({ name: "login-device", max: 10, windowSeconds: 900, key: (req) => readDevice(req)!.id, failClosed: true });
-// Strangers only, ahead of the shared allowance: one IPv6 allocation takes at most a third of an
-// account's, and cannot walk its /64s to try name after name
-const networkAccountLimit = rateLimit({ name: "login-net-account", max: 10, windowSeconds: 900, key: (req) => `${networkKey(req.ip)}:${loginName(req)}`, failClosed: true });
-const networkLimit = rateLimit({ name: "login-net", max: 300, windowSeconds: 900, key: (req) => networkKey(req.ip) });
+const deviceAddressLimit = rateLimit({ name: "login-device-ip", max: 30, windowSeconds: 900, key: (req) => `${clientKey(req.ip)}:${readDevice(req)!.userId}`, failClosed: true });
+
+/** Runs the limits in turn; the first that refuses answers, and the rest count nothing. */
+const inTurn = (limits: RequestHandler[], req: Request, res: Response, next: NextFunction): void => {
+  const [first, ...rest] = limits;
+  if (!first) return next();
+  // Express sees only the outer call, so a rejection here would otherwise end the process
+  void Promise.resolve(first(req, res, () => inTurn(rest, req, res, next))).catch(next);
+};
 
 async function findUser(identifier: string): Promise<UserRow | undefined> {
   const { rows } = await pool.query<UserRow>(
@@ -39,13 +47,17 @@ async function findUser(identifier: string): Promise<UserRow | undefined> {
   return rows[0];
 }
 
-async function accountLimit(req: Request, res: Response, next: NextFunction) {
+async function loginLimit(req: Request, res: Response, next: NextFunction) {
   const device = readDevice(req);
   const name: unknown = req.body?.username;
   const user = device && typeof name === "string" ? await findUser(name) : undefined;
   const known = !!user && user.id === device!.userId && (user.session_version ?? 0) === device!.version;
-  if (known) return deviceLimit(req, res, next);
-  return networkAccountLimit(req, res, () => networkLimit(req, res, () => strangerLimit(req, res, next)));
+  inTurn(
+    known
+      ? [deviceLimit, deviceAddressLimit]
+      : [addressAccountLimit, addressLimit, networkAccountLimit, networkLimit, strangerLimit],
+    req, res, next,
+  );
 }
 // Compared against when there is no account, so both cases take the same time
 const NO_USER_HASH = bcrypt.hashSync("no-such-user", 12);
@@ -143,7 +155,7 @@ router.post("/register", registerLimit, async (req: Request, res: Response): Pro
  * Login with username OR email + password.
  * Body: { username: string, password: string }
  */
-router.post("/login", ...loginLimits, async (req: Request, res: Response): Promise<void> => {
+router.post("/login", loginLimit, async (req: Request, res: Response): Promise<void> => {
   const { username, password } = req.body ?? {};
 
   if (typeof username !== "string" || typeof password !== "string" || password.length > 200) {

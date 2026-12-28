@@ -25,5 +25,6 @@ function prefix(ip: string | undefined, length: 3 | 4): string {
  * lowers a dotted capital I to "i" plus a combining dot, which would count as a different account.
  */
 export function accountKey(value: unknown): string {
-  return String(value ?? '').trim().toLowerCase().replace(/\u0307/g, '').slice(0, 100);
+  // Only a string: an object from a request body can make String() throw
+  return (typeof value === 'string' ? value : '').trim().toLowerCase().replace(/\u0307/g, '').slice(0, 100);
 }
