@@ -2,7 +2,12 @@ import { Router, Request, Response } from "express";
 import pool, { withTransaction } from "../../db.js";
 import { UserRow, publicUser, isHttpUrl } from "./utils.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
-import { copyAvatar, isAvatarStorageUrl, ownedObject, removeOldAvatar, type CopyFailure } from "../../avatarStorage.js";
+import { invalidateBoards } from "../../cache.js";
+import {
+  copyAvatar, decodeAvatar, isAvatarStorageUrl, ownedObject, removeOldAvatar, uploadAvatar, type CopyFailure,
+} from "../../avatarStorage.js";
+import { isProduction } from "../../config.js";
+import { describeDbError } from "../../logSafe.js";
 
 const router = Router();
 
@@ -22,6 +27,7 @@ const COPY_ERRORS: Record<CopyFailure, { status: number; error: string }> = {
  * Body: { name?: string | null, avatarUrl?: string | null, profilePicture?: string | null,
  *         previousAvatarUrl?: string | null }
  * A request that changes the picture must say which one it replaces, so an out-of-date one is refused.
+ * A new file arrives as a base64 `data:` URL and is stored by the server.
  */
 export async function handleUpdateProfile(
   req: Request,
@@ -68,7 +74,7 @@ export async function handleUpdateProfile(
   const userId = req.user.userId;
   const expected: unknown = req.body?.previousAvatarUrl;
   const conflict = { status: 409, error: "Your profile changed elsewhere. Reload the page and try again." };
-  // A copy made for this request, which nothing else knows about until it is committed
+  // A file stored for this request (upload or copy), which nothing else knows about until it is committed
   let copy: string | null = null;
   const refuse = async ({ status, error }: { status: number; error: string }) => {
     if (copy) await removeOldAvatar(copy, userId);
@@ -90,11 +96,19 @@ export async function handleUpdateProfile(
     if (changes) {
       if (expected === undefined || (expected || null) !== (previousAvatar || null)) return await refuse(conflict);
       // A picture already stored is kept as it is; a new one must be a link or a small image
-      if (cleanAvatar && !isHttpUrl(cleanAvatar) && !(cleanAvatar.startsWith("data:image/") && cleanAvatar.length <= 1_500_000)) {
-        return await refuse({ status: 400, error: "Profile picture must be a valid image URL or image file." });
-      }
-      // A picture in our storage can only be taken on by its owner, under a name never used before
-      if (cleanAvatar && isAvatarStorageUrl(cleanAvatar)) {
+      const invalid = { status: 400, error: "Profile picture must be a PNG, JPEG, WebP or GIF up to 1 MB, or a link." };
+      if (cleanAvatar?.startsWith("data:")) {
+        const image = decodeAvatar(cleanAvatar);
+        if (!image) return await refuse(invalid);
+        const stored = await uploadAvatar(image, userId);
+        if (typeof stored !== "string") nextAvatar = copy = stored.url;
+        else if (stored !== "unchecked") return await refuse(COPY_ERRORS[stored]);
+        // Without storage, only development keeps the picture in the database
+        else if (isProduction) return await refuse(COPY_ERRORS.misconfigured);
+      } else if (cleanAvatar && !isHttpUrl(cleanAvatar)) {
+        return await refuse(invalid);
+      } else if (cleanAvatar && isAvatarStorageUrl(cleanAvatar)) {
+        // A picture in our storage can only be taken on by its owner, under a name never used before
         const object = ownedObject(cleanAvatar, userId);
         if (!object) return await refuse({ status: 400, error: "That picture is not one of your uploads." });
         const copied = await copyAvatar(object, userId);
@@ -120,11 +134,13 @@ export async function handleUpdateProfile(
       return publicUser(updated[0]);
     });
     if (!saved) return await refuse(conflict);
+    await invalidateBoards('scale'); // the name and picture show there
 
     // Only now that the change is committed. The upload the copy was made from is a second, public copy
     // of the picture. Both at once, so a slow Storage stays inside the client's request timeout.
     const [old, source] = await Promise.all([
       changes ? removeOldAvatar(previousAvatar, userId) : "none",
+      // `none` for an uploaded file: a `data:` URL names no object
       copy ? removeOldAvatar(cleanAvatar, userId) : "none",
     ]);
     const avatarCleanup = source === "failed" ? "failed" : old;
@@ -135,7 +151,7 @@ export async function handleUpdateProfile(
       return await refuse({ status: 409, error: "Your profile is being saved elsewhere. Try again." });
     }
     // The copy stays: a commit whose answer was lost may have stored it
-    console.error("Update profile error:", err);
+    console.error("Update profile error:", describeDbError(err));
     res.status(500).json({ error: "Failed to update profile settings." });
   }
 }

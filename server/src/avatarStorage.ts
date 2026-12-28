@@ -1,6 +1,6 @@
 /**
  * The public `avatars` bucket, as far as the server is concerned: which object a URL names, who owns
- * it, and copying and removing it with the service role key. The key never leaves the server.
+ * it, and uploading, copying and removing it with the service role key. The key never leaves the server.
  * Objects are named `<userId>-<digits>.<extension>`.
  *
  * A name that has been used is never made current again: a picture being taken on is first copied to a
@@ -11,6 +11,9 @@ import pool from './db.js';
 
 const PUBLIC_PATH = '/storage/v1/object/public/avatars/';
 const TIMEOUT_MS = 3000;
+/** Longer than a copy: the bytes travel. With the cleanup it still fits the client's 10 s. */
+const UPLOAD_TIMEOUT_MS = 5000;
+export const MAX_AVATAR_BYTES = 1024 * 1024;
 
 /** `<ref>.supabase.co`, or its direct storage hostname. */
 const PROJECT_HOST = /^[a-z0-9-]+(\.storage)?\.supabase\.co$/;
@@ -32,7 +35,7 @@ function configurationProblem(url: URL | null): string | null {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!configured) return key ? 'SUPABASE_URL is missing' : null;
   if (!isProjectUrl(url)) return 'SUPABASE_URL is not https://<project-ref>.supabase.co';
-  // The browser uploads to VITE_SUPABASE_URL, so the server must act on that same project. On Vercel the
+  // Older pages upload to VITE_SUPABASE_URL, so the server must act on that same project. On Vercel the
   // services share it, so there a key without it is refused; locally it may be left out
   const client = process.env.VITE_SUPABASE_URL ?? '';
   if (!client) return key && process.env.VERCEL ? 'VITE_SUPABASE_URL is missing' : null;
@@ -117,18 +120,49 @@ export function ownedObject(value: string, userId: number): string | null {
   return new RegExp(`^${Number(userId)}-\\d+\\.[A-Za-z0-9]{1,10}$`).test(name) ? name : null;
 }
 
-async function storage(path: string, method: string, body: unknown): Promise<Response | null> {
+async function storage(path: string, method: string, body: unknown, contentType?: string): Promise<Response | null> {
   const { origin, key } = settings();
   if (!origin || !key) return null;
   return fetch(`${origin}/storage/v1/object/${path}`, {
     method,
-    headers: { apikey: key, Authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    headers: { apikey: key, Authorization: `Bearer ${key}`, 'content-type': contentType ?? 'application/json' },
+    body: contentType ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body),
+    signal: AbortSignal.timeout(contentType ? UPLOAD_TIMEOUT_MS : TIMEOUT_MS),
   });
 }
 
-/** Why a copy did not happen. */
+/** A name never used before. */
+const freshName = (userId: number, extension: string) =>
+  `${userId}-${Date.now()}${String(randomInt(1_000_000)).padStart(6, '0')}.${extension}`;
+
+export interface AvatarImage {
+  bytes: Buffer;
+  type: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+  extension: 'png' | 'jpg' | 'webp' | 'gif';
+}
+
+/** The type is what the first bytes say. SVG has none here, so it is never accepted. */
+function sniff(b: Buffer): Omit<AvatarImage, 'bytes'> | null {
+  const head = b.toString('latin1', 0, 12);
+  if (head.startsWith('\x89PNG\r\n\x1a\n')) return { type: 'image/png', extension: 'png' };
+  if (head.startsWith('\xff\xd8\xff')) return { type: 'image/jpeg', extension: 'jpg' };
+  if (head.startsWith('GIF87a') || head.startsWith('GIF89a')) return { type: 'image/gif', extension: 'gif' };
+  if (head.startsWith('RIFF') && head.slice(8) === 'WEBP') return { type: 'image/webp', extension: 'webp' };
+  return null;
+}
+
+/** A base64 `data:` URL whose content is the image type it declares, within the size limit. */
+export function decodeAvatar(dataUrl: string): AvatarImage | null {
+  const comma = dataUrl.indexOf(',');
+  const declared = /^data:(image\/(?:png|jpeg|webp|gif));base64$/.exec(dataUrl.slice(0, Math.max(0, comma)))?.[1];
+  const payload = dataUrl.slice(comma + 1);
+  if (!declared || !/^[A-Za-z0-9+/]+={0,2}$/.test(payload)) return null;
+  const bytes = Buffer.from(payload, 'base64');
+  const found = sniff(bytes);
+  return found && found.type === declared && bytes.length <= MAX_AVATAR_BYTES ? { bytes, ...found } : null;
+}
+
+/** Why a copy or an upload did not happen. */
 export type CopyFailure = 'missing' | 'denied' | 'misconfigured' | 'timeout' | 'failed';
 
 const AUTH_CODES = ['AccessDenied', 'InvalidJWT', 'InvalidSignature', 'SignatureDoesNotMatch', 'ExpiredToken', 'InvalidAccessKeyId'];
@@ -137,11 +171,11 @@ const AUTH_CODES = ['AccessDenied', 'InvalidJWT', 'InvalidSignature', 'Signature
  * Storage answers most errors with HTTP 400 and says what happened in the body, so only the body can
  * show that the source is missing. Anything not recognised is a plain failure.
  */
-async function copyError(res: Response): Promise<CopyFailure> {
+async function storageError(res: Response, action: 'copy' | 'upload'): Promise<CopyFailure> {
   const body = ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;
   const { statusCode, code, error, message } = body;
   // Only a short identifier is logged: messages can carry details of the request
-  console.error(`Avatar copy refused: status ${res.status}`, /^[A-Za-z]{1,40}$/.test(String(code)) ? code : '');
+  console.error(`Avatar ${action} refused: status ${res.status}`, /^[A-Za-z]{1,40}$/.test(String(code)) ? code : '');
   if (res.status === 401 || res.status === 403 || statusCode === '401' || statusCode === '403' || AUTH_CODES.includes(String(code))) {
     return 'denied';
   }
@@ -157,14 +191,35 @@ async function copyError(res: Response): Promise<CopyFailure> {
 export async function copyAvatar(name: string, userId: number): Promise<{ url: string } | CopyFailure | 'unchecked'> {
   const { origin, problem } = settings();
   if (problem) return 'misconfigured';
-  const fresh = `${userId}-${Date.now()}${String(randomInt(1_000_000)).padStart(6, '0')}.${name.split('.').pop()}`;
+  const fresh = freshName(userId, name.split('.').pop()!);
   try {
     const res = await storage('copy', 'POST', { bucketId: 'avatars', sourceKey: name, destinationKey: fresh });
     if (!res) return 'unchecked';
-    return res.ok ? { url: `${origin}${PUBLIC_PATH}${fresh}` } : await copyError(res);
+    return res.ok ? { url: `${origin}${PUBLIC_PATH}${fresh}` } : await storageError(res, 'copy');
   } catch (err: unknown) {
     const timedOut = (err as Error).name === 'TimeoutError';
     console.error(`Avatar copy failed: ${timedOut ? 'timed out' : 'request failed'}`);
+    return timedOut ? 'timeout' : 'failed';
+  }
+}
+
+/**
+ * Stores a new picture under the user's name and returns its URL.
+ * `unchecked`: storage is not configured, so nothing was sent anywhere.
+ */
+export async function uploadAvatar(image: AvatarImage, userId: number): Promise<{ url: string } | CopyFailure | 'unchecked'> {
+  const { origin, problem } = settings();
+  if (problem) return 'misconfigured';
+  const fresh = freshName(userId, image.extension);
+  try {
+    const res = await storage(`avatars/${fresh}`, 'POST', new Uint8Array(image.bytes), image.type);
+    if (!res) return 'unchecked';
+    return res.ok ? { url: `${origin}${PUBLIC_PATH}${fresh}` } : await storageError(res, 'upload');
+  } catch (err: unknown) {
+    const timedOut = (err as Error).name === 'TimeoutError';
+    console.error(`Avatar upload failed: ${timedOut ? 'timed out' : 'request failed'}`);
+    // The answer was lost, so the file may be there
+    await storage('avatars', 'DELETE', { prefixes: [fresh] }).catch(() => {});
     return timedOut ? 'timeout' : 'failed';
   }
 }

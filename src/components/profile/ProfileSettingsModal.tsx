@@ -20,34 +20,7 @@ import {
 } from "../../lib/notColorBlindApi";
 import { hsbToCss } from "../../games/not-color-blind/color";
 import { useAuth } from "../../context/AuthContext";
-import { createClient } from "@supabase/supabase-js";
-import { avatarFileName } from "@/lib/avatarSwap";
-
-const supabase = createClient(
-  import.meta.env.VITE_SUPABASE_URL,
-  import.meta.env.VITE_SUPABASE_ANON_KEY
-);
-
-async function uploadAvatar(file: File, userId: string | number): Promise<string | null> {
-  try {
-    const filePath = avatarFileName(userId, file.name);
-
-    const { error: uploadError } = await supabase.storage
-      .from('avatars')
-      .upload(filePath, file, { upsert: false });
-
-    if (uploadError) throw uploadError;
-
-    const { data } = supabase.storage
-      .from('avatars')
-      .getPublicUrl(filePath);
-
-    return data.publicUrl;
-  } catch (error) {
-    console.error('Error uploading avatar to Supabase storage:', error);
-    return null;
-  }
-}
+import { prepareAvatar } from "@/lib/avatarImage";
 
 // Fun preset avatars using DiceBear / stylized SVG personas
 const PRESET_AVATARS = [
@@ -133,7 +106,7 @@ const ProfileSettingsModalContent: React.FC<{ onClose: () => void }> = ({ onClos
 
   if (!user) return null;
 
-  // Handle local file selection for uploading to Supabase Storage
+  // Handle local file selection
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -190,14 +163,14 @@ const ProfileSettingsModalContent: React.FC<{ onClose: () => void }> = ({ onClos
 
   let finalAvatarUrl = avatarUrl;
 
-  // 1. If user uploaded a new local file, send to bucket
+  // 1. A new local file is downsized and sent with the save
   if (selectedFile) {
-    const uploadedPublicUrl = await uploadAvatar(selectedFile, user.id);
+    const uploadedPublicUrl = await prepareAvatar(selectedFile);
     if (uploadedPublicUrl) {
       finalAvatarUrl = uploadedPublicUrl;
     } else {
       setIsUploading(false);
-      setStatusMessage({ type: "error", text: "Failed to upload image to storage bucket." });
+      setStatusMessage({ type: "error", text: "Could not read that picture. Try another." });
       return;
     }
   }
@@ -324,7 +297,7 @@ const ProfileSettingsModalContent: React.FC<{ onClose: () => void }> = ({ onClos
                     type="file"
                     ref={fileInputRef}
                     onChange={handleFileUpload}
-                    accept="image/png,image/jpeg,image/webp"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
                     className="hidden"
                   />
                   <button

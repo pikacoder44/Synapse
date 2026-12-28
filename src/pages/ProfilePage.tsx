@@ -4,6 +4,7 @@ import { Shape } from "@/components/common/Shape";
 import { Loader2 } from "lucide-react";
 import { PlayerAvatar } from "@/components/common/PlayerAvatar";
 import { Tabs } from "@/components/common/Tabs";
+import { PasswordSettings } from "@/components/profile/PasswordSettings";
 import { HistoryRow, StatRow } from "@/components/profile/Results";
 import { getHumanBenchmarkPersonalBest } from "@/lib/humanBenchmarkApi";
 import { getMyScores, type GameResult, type UserStats } from "@/lib/scoreApi";
@@ -14,32 +15,8 @@ import {
 } from "@/lib/notColorBlindApi";
 import { hsbToCss } from "@/games/not-color-blind/color";
 import { useAuth } from "@/context/AuthContext";
-import { avatarFileName, saveFailureMessage, swapAvatar } from "@/lib/avatarSwap";
-import { createClient } from "@supabase/supabase-js";
-
-// ── Supabase helpers (kept identical to ProfileSettingsModal) ──────────────
-
-// Either name of the public key; without it uploads fail with a message and the page still works
-const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY || import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-
-async function uploadAvatar(file: File, userId: string | number): Promise<string | null> {
-  try {
-    const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, supabaseKey);
-    const filePath = avatarFileName(userId, file.name);
-
-    const { error: uploadError } = await supabase.storage
-      .from("avatars")
-      .upload(filePath, file, { upsert: false });
-
-    if (uploadError) throw uploadError;
-
-    const { data } = supabase.storage.from("avatars").getPublicUrl(filePath);
-    return data.publicUrl;
-  } catch (error) {
-    console.error("Error uploading avatar to Supabase storage:", error);
-    return null;
-  }
-}
+import { prepareAvatar } from "@/lib/avatarImage";
+import { saveFailureMessage, swapAvatar } from "@/lib/avatarSwap";
 
 const PRESET_AVATARS = [
   "https://api.dicebear.com/7.x/bottts/svg?seed=Cosmo&backgroundColor=b6e3f4",
@@ -194,7 +171,7 @@ function ProfilePageContent({ user, token, onBack, updateProfile, isSubmitting }
       file: selectedFile,
       url: avatarUrl,
       previous: user.avatarUrl || user.profilePicture,
-      upload: (file) => uploadAvatar(file, user.id),
+      upload: prepareAvatar,
       save: async (next) => {
         const saved = await updateProfile(
           {
@@ -209,10 +186,10 @@ function ProfilePageContent({ user, token, onBack, updateProfile, isSubmitting }
 
     setIsUploading(false);
     if (status === "upload-failed") {
-      setStatusMessage({ type: "error", text: "Failed to upload the picture. Try again." });
+      setStatusMessage({ type: "error", text: "Could not read that picture. Try another." });
       return;
     }
-    // Also after a failed save: the file is already uploaded, so a retry must not upload it again
+    // Also after a failed save: `url` holds the prepared picture, so a retry sends it as is
     setSelectedFile(null);
     setAvatarUrl(url);
     setPreviewUrl(url);
@@ -353,7 +330,7 @@ function ProfilePageContent({ user, token, onBack, updateProfile, isSubmitting }
                   type="file"
                   ref={fileInputRef}
                   onChange={handleFileUpload}
-                  accept="image/png,image/jpeg,image/webp"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
                   className="hidden"
                 />
                 <button
@@ -472,6 +449,7 @@ function ProfilePageContent({ user, token, onBack, updateProfile, isSubmitting }
           </div>
         </form>
       </div>
+      <PasswordSettings className="mt-12 max-w-[400px]" />
     </main>
   );
 }
