@@ -18,18 +18,31 @@ export interface JwtPayload {
 
 /** One key per use, all from JWT_SECRET. */
 const derivedKey = (use: string) => crypto.createHmac('sha256', getJwtSecret()).update(use).digest();
+/**
+ * Not the secret itself: a rollback to a release that ignores `ver` must not accept these tokens,
+ * or sessions ended by a password change would come back.
+ */
+const sessionKey = () => derivedKey('synapse-session-v2');
 
 export function signToken(userId: number, username: string, version = 0, lifetimeSeconds?: number): string {
   const expiresIn = lifetimeSeconds ?? (process.env.JWT_EXPIRES_IN ?? '7d') as jwt.SignOptions['expiresIn'];
-  return jwt.sign({ userId, username, ver: version }, getJwtSecret(), { expiresIn, algorithm: 'HS256', jwtid: crypto.randomUUID() });
+  return jwt.sign({ userId, username, ver: version }, sessionKey(), { expiresIn, algorithm: 'HS256', jwtid: crypto.randomUUID() });
 }
 
 export function verifyToken(token: string): JwtPayload | null {
-  try {
-    return jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] }) as JwtPayload;
-  } catch {
-    return null;
-  }
+  const check = (key: string | Buffer) => {
+    try {
+      return jwt.verify(token, key, { algorithms: ['HS256'] }) as JwtPayload;
+    } catch {
+      return null;
+    }
+  };
+  const current = check(sessionKey());
+  if (current) return current;
+  // shortcut: keeps sessions of the previous release signed in (it signed with the secret itself and
+  // no `ver`); delete once JWT_EXPIRES_IN has passed since this release went live.
+  const legacy = check(getJwtSecret());
+  return legacy && legacy.ver === undefined ? legacy : null;
 }
 
 function cookieOptions(req: Request) {

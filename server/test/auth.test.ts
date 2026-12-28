@@ -257,6 +257,18 @@ test('recovery lets a new browser back in during an attack, and a password chang
   assert.equal((await call('/login', { username: user.username, password: NEXT }, user.device)).status, 429);
 });
 
+test('sessions of the previous release stay; a rollback cannot revive an ended one', async () => {
+  const user = await register('rollback');
+  const jwt = (await import('jsonwebtoken')).default;
+  const secret = process.env.JWT_SECRET!;
+  // The previous release accepts only tokens signed with the secret itself
+  assert.throws(() => jwt.verify(user.cookie.split('=')[1], secret));
+  const claims = { userId: user.user.id, username: user.username };
+  const me = (token: string) => call('/me', undefined, `synapse_session=${token}`).then((r) => r.status);
+  assert.equal(await me(jwt.sign(claims, secret, { expiresIn: 60 })), 200);
+  assert.equal(await me(jwt.sign({ ...claims, ver: 0 }, secret, { expiresIn: 60 })), 401);
+});
+
 test('github: a refusal returns with its state, and an unconfigured server says so', async () => {
   const back = await call('/github/callback?error=access_denied&state=abc');
   assert.equal(back.location, 'http://app.test/?error=access_denied&state=abc');
