@@ -138,7 +138,7 @@ export function AppHeader({
   );
 
   return (
-    <header className="sticky top-0 z-30 h-14 px-4 sm:px-6 lg:px-8 flex items-center gap-2 max-[359px]:gap-0.5 lg:gap-6 bg-section border-b">
+    <header className="app-header sticky top-0 z-30 h-14 px-4 sm:px-6 lg:px-8 flex items-center gap-2 max-[359px]:gap-0.5 lg:gap-6 bg-section border-b">
       <button
         type="button"
         onClick={() => onNavigate("home")}

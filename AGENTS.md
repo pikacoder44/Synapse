@@ -32,7 +32,7 @@ Each game in Synapse is structured to be modular and self-contained:
   - **Bundler & Dev Server:** Vite 8 (`@vitejs/plugin-react`).
   - **Styling:** Tailwind CSS v4 (`@tailwindcss/vite`), custom CSS variables (OKLCH color system) in `src/styles.css`.
   - **Animation & Motion:** Motion (`motion`) for layout and physics-based transitions. No second animation library.
-  - **3D:** `three` + `@react-three/fiber` 9, home stage only, lazy chunk.
+  - **Artwork:** home page images are pre-rendered from `scripts/artwork/` (Blender, not a project dependency). No WebGL in the client.
   - **Smooth scroll:** `lenis` (`lenis/react`), browsing routes only.
   - **Fonts:** Anybody (display) and Geist (UI), self-hosted in `public/fonts/` with their OFL files.
   - **Icons:** Lucide React (`lucide-react`).
@@ -59,6 +59,7 @@ Each game in Synapse is structured to be modular and self-contained:
 │   ├── assets/banners/        # Older game banner artworks
 │   ├── fonts/                 # anybody.woff2, geist.woff2 and licences
 │   └── silhouettes/           # Zero-padded single-path SVGs + ATTRIBUTION.md
+├── scripts/artwork/           # Blender scenes for the home page images
 ├── scripts/silhouettes/       # Silhouette pipeline: items.json, sources.json, fetch, build/verify
 ├── server/                    # Express backend application
 │   ├── src/
@@ -80,7 +81,6 @@ Each game in Synapse is structured to be modular and self-contained:
 │   ├── styles.css             # Tailwind v4 stylesheet and OKLCH color tokens
 │   ├── components/            # auth, common, game, result, home, layout, leaderboard, profile, providers
 │   ├── motion/                # Motion tokens, useSequence, Counter, RouteWipe (no game imports)
-│   ├── scene/                 # 3D stage (lazy only) and its DOM fallback (no game imports)
 │   ├── context/               # Global state providers (AuthContext.tsx)
 │   ├── data/                  # Game catalog definitions, puzzle sets, and mock metrics
 │   ├── games/                 # Multi-game modular engine workspace:
@@ -195,14 +195,14 @@ Anybody (variable weight and width, OFL) for display; Geist (variable, OFL) for 
 
 | Class | Use |
 | :--- | :--- |
-| `.type-mega` | Home wordmark only (uppercase) |
-| `.type-hero` | Home headline, world titles, result verdict, profile name |
+| `.hero-title` / `.section-title` / `.cover-title` | Home page only: Anybody at 106 to 112% width, weight 850. Sentence case |
+| `.type-hero` | Result verdict, profile name |
 | `.type-title` | Page h1, dialog title |
 | `.type-heading` | Section headings, game bar |
 | `.type-body` / `.type-ui` / `.type-caption` | Text, controls and tables, labels |
 | `.score-xl` / `.score-lg` / `.value` | One per result screen, secondary numbers, inline measurements |
 
-Animated digits go through `<Counter>` (fixed-width cells, final value for screen readers). Minimum text 13px (12px in the footer), inputs 16px, sentence case except `.type-mega`.
+Animated digits go through `<Counter>` (fixed-width cells, final value for screen readers). Minimum text 13px (12px in the footer), inputs 16px, sentence case except the header wordmark.
 
 #### Colour
 Tokens live in `src/styles.css`. The theme is neutral charcoal: no purple or aubergine anywhere, no tinted shadows. Depth comes from layered surfaces, fine borders and solid near-black extrusion.
@@ -218,18 +218,18 @@ Tokens live in `src/styles.css`. The theme is neutral charcoal: no purple or aub
 | `--input` | `#747884` | Control borders (3:1) |
 | `--foreground` / `--soft` / `--muted-foreground` | `#f5f3ee` / `#a5a7af` / `#989ba5` | Text. Muted is lighter than `#777b85`, which fails 4.5:1 |
 
-Accents (OKLCH): `--tangerine`, `--lime`, `--cyan`, `--coral`, `--blue`. Also `--primary`, `--edge`, `--backdrop`, `--board-grid`. Use tokens, never hex in components (the exception is `src/scene/StageCanvas.tsx`, whose WebGL materials cannot read CSS variables; `index.html`, `favicon.svg` and the credits template repeat `--background`), and never dim text with opacity. Hue ramps on colour controls are data.
+Accents (OKLCH): `--tangerine`, `--lime`, `--cyan`, `--coral`, `--blue`. Also `--primary`, `--edge`, `--backdrop`, `--board-grid`. Use tokens, never hex in components (`index.html`, `favicon.svg` and the credits template repeat `--background`; the artwork scenes repeat the palette), and never dim text with opacity. Hue ramps on colour controls are data.
 - `[data-game="not-color-blind"]` is a **neutral room**: zero chroma everywhere, header, footer and dialogs included (`:root:has(main[data-game="not-color-blind"])`), because colour judgement needs it. Guess is dashed, truth is solid, so they differ without hue.
 - Silhouettes shown outside the board are CSS masks (`Shape`) so they take a token colour on any surface.
 
 #### Layout and components
-4px grid; 4px radius on controls and slabs, 8px on dialogs and game surfaces; circles only for avatars, knobs and handles. Building blocks: `.btn` + `.btn-primary|secondary|ghost` (+ `.btn-lg`, `.btn-icon`), `.slab`, `.notch`, `.floor` (the perspective measuring floor: home stage, result stages, empty states), `.skeleton`, `.field`, `.tabs`/`.tab`, `Tabs`, `Dialog`, `Shape`, `ArcadeButton`, `MatchStage`. `components/ui/*` is unused; do not grow it.
+4px grid; 4px radius on controls and slabs, 8px on dialogs and game surfaces; circles only for avatars, knobs and handles. Building blocks: `.btn` + `.btn-primary|secondary|ghost` (+ `.btn-lg`, `.btn-icon`), `.slab`, `.notch`, `.floor` (the perspective measuring floor: sign-in page, result stages, empty states), `.skeleton`, `.field`, `.tabs`/`.tab`, `Tabs`, `Dialog`, `Shape`, `ArcadeButton`, `MatchStage`. `components/ui/*` is unused; do not grow it.
 
-#### 3D
-- Home stage only. Result screens stay DOM or canvas 2D so they are instant and work everywhere.
-- `src/scene/StageCanvas.tsx` is imported only through `React.lazy`; `three` must never appear in the entry chunk.
-- `StageFallback` (DOM) renders first and stays when WebGL is missing or lost, on `saveData`, low `deviceMemory`, or reduced motion (the canvas chunk is then never loaded).
-- At most 60 draw calls and 60k triangles, DPR `[1, 1.5]`, demand frame loop, pause off screen, dispose on unmount. No textures, shadow maps or postprocessing.
+#### Artwork
+- The catalogue silhouettes as solid painted figures on a studio set, one set per game and per ScaleGuess category. Files: `public/assets/home/*.webp`; scenes: `scripts/artwork/scenes.py` (how to render is at the top of the file).
+- Figures standing together in the key art and the ScaleGuess cover are at true relative size (one unit is one metre).
+- The hero and podium studios are the page colour, and a CSS mask fades their edges; covers leave the top for text and the floor for buttons.
+- Decorative: `alt=""`. Below the first screen `loading="lazy"`. At most 120 KB for the hero, 60 KB for any other image.
 
 #### Motion
 - Tokens in `src/motion/tokens.ts` (mirrored as `--dur-*`): press 90ms, fast 160, base 240, slow 420, count 800/1200, stagger 60; `spring`, `springPop`.
@@ -239,13 +239,20 @@ Accents (OKLCH): `--tangerine`, `--lime`, `--cyan`, `--coral`, `--blue`. Also `-
 - **Stimuli never animate:** the reaction "go" fill is instant, the memorise swatch has nothing over it but the countdown, the waiting screen has no timing cue.
 - Celebration (canvas 2D shards) only when earned: total >= 450, top reaction rating, or personal best.
 
-#### Home page
-Stage, then one band per game, then the collection on a lifted charcoal band, then the closing keys. Bands meet on hard edges with a 12px ledge, never a fade. Scroll reveals move only (transform), so content is visible even if no observer fires.
+#### Home page: the front door
+The home page presents the platform: what Synapse is, what you can play, how you compete, why to register. **It never contains a playable game, a mini-game or a scroll experiment**; those belong on the game pages.
+- Order (`src/components/home/`): `Hero`, games (`GameCards`), `Collections`, `Leaderboards`, `Account`, `HomeFooter`. A header search replaces them with the matching `GameCards`.
+- The artwork carries the colour; the chrome stays obsidian. `data-tone="tangerine|light|lime"` on a cover or band sets a flat field and re-inks the shared buttons and text on it.
+- At the very top the header lies on the key art (`main[data-top]`).
+- **Leaderboards** and **Account** show only what the public leaderboards and the visitor's own results return, with loading, empty and error states.
+- A whole cover opens its game; its leaderboard link sits above that area.
+- Motion: one entrance in the hero, `.home-rise` (a CSS scroll timeline that only moves, so content shows without it), hover lift. Phones swipe through the collections.
+- Links on the home page are real anchors (`RouteLink`, addresses from `src/lib/routes.ts`).
 
 #### Gameplay rules
 - **Every round shows its result, the last one included**; the match summary follows from its button ("See final score" / "See results"). Scores are still submitted at the last lock or click.
 - A held Enter or Space never skips a result.
-- **No colour values (hex, H S B) before Lock in** in Not Color Blind or on its home toy: not in text, labels or attributes. Slider `aria-valuetext` (the player's own input) is the exception. Values appear on results.
+- **No colour values (hex, H S B) before Lock in** in Not Color Blind: not in text, labels or attributes. Slider `aria-valuetext` (the player's own input) is the exception. Values appear on results.
 - **Loupe (ScaleGuess):** an object whose longer on-screen side is under 40px (hides again at 48px, `needsLoupe`) is redrawn in `ScaleLoupe`, all objects by one factor (quarter steps, at least x1.25) on one baseline. The board is never rescaled or clamped. While playing it uses only the player's own screen boxes.
 
 #### Hover, focus, press
@@ -255,12 +262,12 @@ Every interactive element has all three. Keys lift on hover and compress on pres
 `<SmoothScroll enabled>` in `components/providers/SmoothScrollProvider.tsx`: home, leaderboard and profile routes only. Off for coarse pointers, reduced motion, game and auth routes. Every nested scroller and dialog carries `data-lenis-prevent`. No `scroll-behavior: smooth`.
 
 #### Performance budgets
-Initial JS at most 220 KB gzip (games, leaderboards, profile and auth are `React.lazy`), 3D chunk at most 260 KB gzip and outside the entry graph, fonts at most 90 KB, each silhouette at most 12 KB, CLS under 0.05.
+Initial JS at most 220 KB gzip (games, leaderboards, profile and auth are `React.lazy`), fonts at most 90 KB, each silhouette at most 12 KB, CLS under 0.05.
 
 #### Reduced motion (required)
 - `src/motion/reducedMotion.ts` is the only reader of the setting: `useReducedMotion()` in components, `prefersReducedMotion()` in handlers and effects. It follows a change while the page is open. Do not call `matchMedia` for it elsewhere or import `useReducedMotion` from `motion`.
 - `MotionConfig` in `App.tsx` turns off transform and layout animation; the CSS rule in `styles.css` ends CSS animation and transition. Anything else needs its own branch: opacity or `fontStretch` entrances (`initial={false}`), rAF tweens (jump to the end), momentum, `scrollIntoView`/`scrollBy` (`instant`).
-- Off under reduced motion: 3D (the DOM `StageFallback` stays and the chunk is not loaded), Lenis, route wipe, confetti, count-ups, pointer parallax, drop-ins. Gameplay timing (memorise countdown, reaction wait) is unchanged. Results show their final state at once.
+- Off under reduced motion: Lenis, route wipe, confetti, count-ups, pointer parallax, drop-ins. Gameplay timing (memorise countdown, reaction wait) is unchanged. Results show their final state at once.
 
 #### Accessibility and responsive checks
 - Test at 360, 390, 820, 1366x650 and 1440 wide: no horizontal overflow, home Play visible without scrolling at 390x844 and 1366x650, one `h1` per page, contrast at least 4.5:1.

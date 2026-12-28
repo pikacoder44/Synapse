@@ -9,9 +9,11 @@ import { AuthModal } from "@/components/auth/AuthModal";
 import { HomePage } from "@/pages/HomePage";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { Footer } from "@/components/layout/Footer";
+import { HomeFooter } from "@/components/home/HomeFooter";
 import { SmoothScroll } from "@/components/providers/SmoothScrollProvider";
 import { MotionConfig } from "motion/react";
 import { PageWrapper } from "@/components/layout/PageWrapper";
+import { pathFor } from "@/lib/routes";
 import type { ScaleCategoryId } from "@/data/scaleCategories";
 
 export type AppRoute =
@@ -165,7 +167,7 @@ export function App() {
     if (route === "publicProfile" && param !== undefined) {
       const id = String(param);
       show({ route: "publicProfile", identifier: id });
-      const targetPath = /^\d+$/.test(id) ? `/profile/${id}` : `/user/${encodeURIComponent(id)}`;
+      const targetPath = pathFor(route, undefined, id);
       if (window.location.pathname !== targetPath) {
         history.pushState(null, "", targetPath);
       }
@@ -175,24 +177,7 @@ export function App() {
     const canonicalRoute = route === "leaderboard" ? "scaleGuessLeaderboard" : route;
     show({ route: canonicalRoute, category });
 
-    const targetPath =
-      canonicalRoute === "home"
-        ? "/"
-        : canonicalRoute === "scaleGuess"
-        ? category
-          ? `/games/scale-guess?category=${category}`
-          : "/games/scale-guess"
-        : canonicalRoute === "scaleGuessLeaderboard"
-        ? "/games/scale-guess/leaderboard"
-        : canonicalRoute === "notColorBlind"
-        ? "/games/not-color-blind"
-        : canonicalRoute === "notColorBlindLeaderboard"
-        ? "/games/not-color-blind/leaderboard"
-        : canonicalRoute === "humanBenchmark"
-        ? "/games/human-benchmark"
-        : canonicalRoute === "humanBenchmarkLeaderboard"
-        ? "/games/human-benchmark/leaderboard"
-        : `/${canonicalRoute}`;
+    const targetPath = pathFor(canonicalRoute, category);
 
     if (`${window.location.pathname}${window.location.search}` !== targetPath) {
       history.pushState(null, "", targetPath);
@@ -302,7 +287,7 @@ export function App() {
           </LoadError>
         </PageWrapper>
 
-        <Footer />
+        {currentRoute === "home" ? <HomeFooter onNavigate={navigateTo} /> : <Footer />}
         <AuthModal />
       </div>
     </MotionConfig>

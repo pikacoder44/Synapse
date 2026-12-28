@@ -1,20 +1,4 @@
-const LINKS = [
-  {
-    href: "https://hashir-dev-delta.vercel.app/",
-    label: "hashir.dev",
-    ariaLabel: "Portfolio - hashir.dev (opens in new tab)",
-  },
-  {
-    href: "https://github.com/pikacoder44",
-    label: "GitHub",
-    ariaLabel: "GitHub Profile - pikacoder44 (opens in new tab)",
-  },
-  {
-    href: "https://www.linkedin.com/in/syedmhashirali/",
-    label: "LinkedIn",
-    ariaLabel: "LinkedIn Profile - Syed Muhammad Hashir Ali (opens in new tab)",
-  },
-];
+import { AUTHOR_LINKS } from "./authorLinks";
 
 export function Footer() {
   return (
@@ -26,7 +10,7 @@ export function Footer() {
         </a>
         <span className="sm:ml-auto">Built by Syed Muhammad Hashir Ali</span>
         <div className="flex gap-6">
-          {LINKS.map((link) => (
+          {AUTHOR_LINKS.map((link) => (
             <a
               key={link.href}
               href={link.href}

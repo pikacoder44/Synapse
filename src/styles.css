@@ -42,6 +42,8 @@
   --color-coral: var(--coral);
   --color-blue: var(--blue);
   --color-edge: var(--edge);
+  --color-ink: var(--ink);
+  --color-paper: var(--paper);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -110,6 +112,8 @@
   --soft: #a5a7af;
   --muted-foreground: #989ba5; /* lightened from #777b85, which fails 4.5:1 on these surfaces */
 
+  --ink: #101114; /* home poster inks: they never change with the surface */
+  --paper: #f5f3ee;
   --tangerine: oklch(0.79 0.16 60);
   --lime: oklch(0.89 0.19 125);
   --cyan: oklch(0.85 0.11 200);
@@ -223,7 +227,6 @@
 
 @layer components {
   /* ── Type ── */
-  .type-mega,
   .type-hero,
   .type-title,
   .type-heading,
@@ -233,14 +236,6 @@
   .readout-lg {
     font-family: var(--font-display);
     text-wrap: balance;
-  }
-  .type-mega {
-    font-size: clamp(3.5rem, 13.2vw, 13rem);
-    line-height: 0.85;
-    font-weight: 900;
-    font-stretch: 140%;
-    text-transform: uppercase;
-    letter-spacing: -0.01em;
   }
   .type-hero {
     font-size: clamp(2.25rem, 1.2rem + 4vw, 5rem);
@@ -459,18 +454,6 @@
     background-position: center bottom;
     transform: perspective(420px) rotateX(64deg);
     transform-origin: bottom center;
-  }
-  .floor-lit {
-    background-image:
-      linear-gradient(var(--soft) 1px, transparent 1px),
-      linear-gradient(90deg, var(--soft) 1px, transparent 1px);
-    mask-image: radial-gradient(circle 180px at var(--mx, -999px) var(--my, -999px), #000 60%, transparent 61%);
-  }
-  .floor-edge {
-    height: 55%;
-    background-image:
-      linear-gradient(var(--edge) 1px, transparent 1px),
-      linear-gradient(90deg, var(--edge) 1px, transparent 1px);
   }
   /* Selectable tile: lifts on hover, fills with the game colour when chosen */
   .tile {
@@ -920,20 +903,393 @@ html.lenis body {
   animation: slide-r var(--dur-slow) var(--ease-out) backwards;
 }
 
-/* ── Collection shelf: die-cuts on an ink plank ── */
-.shelf-art {
-  transform-origin: bottom;
-  rotate: var(--tilt, 0deg);
-  transition:
-    transform var(--dur-base) var(--ease-out),
-    rotate var(--dur-base) var(--ease-out),
-    filter var(--dur-base);
+/*
+ * ── Home: the front door ──
+ * Rendered artwork carries the colour; the chrome around it stays obsidian. `data-tone` on a cover or band
+ * sets a flat colour field and re-inks the shared buttons and text on it.
+ */
+.home {
+  --primary: var(--tangerine);
+  --edge: oklch(0.56 0.145 45);
+  width: 100%;
+  overflow-x: clip;
 }
-@media (hover: hover) {
-  .shelf-item:hover .shelf-art {
-    transform: translateY(-10px);
-    filter: drop-shadow(3px 3px 0 var(--tangerine));
+[data-tone] {
+  --foreground: var(--ink);
+  --soft: var(--ink);
+  --muted-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: var(--paper);
+  --ring: var(--ink);
+  color: var(--ink);
+  background-color: var(--field);
+}
+[data-tone="tangerine"] {
+  --field: var(--tangerine);
+  --edge: oklch(0.52 0.14 46);
+}
+[data-tone="light"] {
+  --field: #dcdcdc;
+  --edge: #8c8c8c;
+}
+[data-tone="lime"] {
+  --field: var(--lime);
+  --edge: oklch(0.57 0.16 135);
+}
+
+.wrap {
+  width: 100%;
+  max-width: 1520px;
+  margin-inline: auto;
+  padding-inline: 16px;
+  @media (min-width: 640px) {
+    padding-inline: 24px;
   }
+  @media (min-width: 1024px) {
+    padding-inline: 32px;
+  }
+}
+.band {
+  padding-block: 64px;
+  @media (min-width: 1024px) {
+    padding-block: 104px;
+  }
+}
+.section-title,
+.hero-title,
+.cover-title,
+.collection-name {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+.section-title {
+  font-size: clamp(2rem, 1.2rem + 2.9vw, 3.75rem);
+  line-height: 1;
+  font-weight: 850;
+  font-stretch: 112%;
+  letter-spacing: -0.015em;
+}
+
+/* At the top of the page the header lies on the artwork */
+.app-header {
+  transition:
+    background-color var(--dur-base),
+    border-color var(--dur-base);
+}
+:root:has(main[data-top]) .app-header {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  margin-top: -56px;
+  display: flex;
+  align-items: center;
+  min-height: clamp(490px, 77svh, 900px);
+  padding-block: 80px 48px;
+  background: var(--background);
+  @media (max-width: 1023px) {
+    display: block;
+    min-height: 0;
+    padding-block: 88px 24px;
+  }
+}
+/* Sized by height and held to the right edge of the content, so the whole set is always in view. The studio is
+   the page colour; the mask hides the last step between the two. */
+.hero-art {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: max(-24px, calc(50% - 860px));
+  width: auto;
+  height: 100%;
+  aspect-ratio: 6 / 5;
+  mask-image: linear-gradient(90deg, transparent, #000 28%, #000 94%, transparent), linear-gradient(#000 82%, transparent);
+  mask-composite: intersect;
+  animation: art-in 1100ms var(--ease-out) backwards;
+  @media (max-width: 1023px) {
+    position: relative;
+    right: auto;
+    display: block;
+    width: min(100%, 50svh);
+    height: auto;
+    margin: 0 auto -16px;
+  }
+}
+@keyframes art-in {
+  from {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+}
+.hero-title {
+  font-size: clamp(2rem, 9.6vw, 3.5rem);
+  line-height: 0.96;
+  font-weight: 850;
+  font-stretch: 106%;
+  white-space: nowrap;
+  letter-spacing: -0.02em;
+  @media (min-width: 640px) {
+    font-size: 4.5rem;
+  }
+  @media (min-width: 1024px) {
+    font-size: clamp(3rem, 5vw, 4.875rem);
+  }
+}
+.hero-lead {
+  margin-top: 20px;
+  max-width: 44ch;
+  font-size: clamp(1.0625rem, 0.95rem + 0.35vw, 1.25rem);
+  line-height: 1.5;
+}
+
+/* Artwork settles as it scrolls in. It only ever moves, so it shows without scroll timelines too */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .home-rise {
+      animation: home-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 70%;
+    }
+  }
+}
+@keyframes home-rise {
+  from {
+    translate: 0 32px;
+  }
+}
+
+/* Covers: each game on its own field, the artwork filling it */
+.covers {
+  display: grid;
+  gap: 16px;
+  @media (min-width: 640px) {
+    grid-template-columns: 1fr 1fr;
+    & > :first-child:not(:nth-last-child(-n + 2)) {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (min-width: 1100px) {
+    grid-template-columns: repeat(4, 1fr);
+    & > :first-child:not(:nth-last-child(-n + 2)) {
+      grid-column: span 2;
+    }
+  }
+}
+.cover {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  container-type: inline-size;
+  min-height: 560px;
+  padding: 24px;
+  border-radius: 8px;
+  transition: transform var(--dur-base) var(--ease-out);
+  @media (min-width: 640px) {
+    min-height: 640px;
+  }
+  &:has(.cover-link:focus-visible) {
+    outline: 3px solid var(--paper);
+    outline-offset: 3px;
+  }
+  @media (hover: hover) {
+    &:hover {
+      transform: translateY(-6px);
+    }
+    &:hover .cover-art {
+      transform: scale(1.035);
+    }
+  }
+}
+/* A <source> would count as a flex item */
+.cover source {
+  display: none;
+}
+.cover-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 100%;
+  transform-origin: 50% 80%;
+  transition: transform 700ms var(--ease-out);
+}
+.cover-title {
+  margin-top: 8px;
+  font-size: clamp(1.75rem, 11.2cqi, 2.75rem);
+  line-height: 0.98;
+  font-weight: 850;
+  font-stretch: 112%;
+  letter-spacing: -0.015em;
+}
+/* Unpositioned, so its area is the whole cover */
+.cover-link {
+  outline: none;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+}
+
+.section-head {
+  display: grid;
+  gap: 16px;
+  @media (min-width: 1024px) {
+    grid-template-columns: 1fr minmax(0, 44ch);
+    align-items: end;
+  }
+}
+/* Phones swipe through two rows; wider screens show all ten */
+.collections {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: auto auto;
+  grid-auto-columns: 42vw;
+  gap: 24px 12px;
+  margin-top: 32px;
+  padding: 8px 16px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 16px;
+  scrollbar-width: none;
+  & > li {
+    scroll-snap-align: start;
+  }
+  @media (min-width: 768px) {
+    grid: auto / repeat(5, 1fr);
+    gap: 28px 16px;
+    max-width: 1520px;
+    margin-inline: auto;
+    padding-inline: 24px;
+    overflow: visible;
+  }
+  @media (min-width: 1024px) {
+    padding-inline: 32px;
+    margin-top: 48px;
+  }
+}
+.collection {
+  display: block;
+  border-radius: 8px;
+  &:focus-visible {
+    outline-offset: 6px;
+  }
+}
+.collection-art {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 1;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background: var(--card);
+  transition: transform var(--dur-base) var(--ease-out);
+  & img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 700ms var(--ease-out);
+  }
+  @media (hover: hover) {
+    .collection:hover & {
+      transform: translateY(-6px);
+    }
+    .collection:hover & img {
+      transform: scale(1.06);
+    }
+  }
+}
+.collection-name {
+  display: block;
+  font-size: 17px;
+  line-height: 1.2;
+  font-weight: 750;
+  font-stretch: 106%;
+  @media (hover: hover) {
+    .collection:hover & {
+      text-decoration: underline;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 4px;
+    }
+  }
+}
+
+.podium {
+  display: block;
+  width: min(100%, 620px);
+  height: auto;
+  margin-top: 8px;
+  /* Its studio runs out into the band on every side */
+  mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent), linear-gradient(transparent, #000 12%, #000 74%, transparent);
+  mask-composite: intersect;
+}
+.board-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 68px;
+  padding-inline: 12px;
+  border-bottom: 1px solid var(--border);
+  transition: background-color var(--dur-fast);
+  animation: rise var(--dur-slow) var(--ease-out) backwards;
+  @media (hover: hover) {
+    &:has(a):hover {
+      background: var(--secondary);
+    }
+  }
+}
+
+/* The visitor's own record: an obsidian slab on the colour field */
+.record {
+  --foreground: var(--paper);
+  --soft: #a5a7af;
+  --muted-foreground: #989ba5;
+  --ring: var(--cyan);
+  background: var(--ink);
+  color: var(--paper);
+  padding: 24px 20px;
+  @media (min-width: 640px) {
+    padding: 36px;
+  }
+}
+.record-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-block: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.record-art {
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+  object-fit: cover;
+  object-position: 50% 78%;
+  border-radius: 4px;
+}
+
+.footer-mark {
+  margin-top: 40px;
+  margin-bottom: -0.13em;
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 850;
+  font-stretch: 130%;
+  font-size: 14.7vw;
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--tangerine);
+  user-select: none;
 }
 
 /* ── Route wipe: covers in 180 ms, uncovers in 240 ms ── */
