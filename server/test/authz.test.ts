@@ -107,7 +107,7 @@ test('a hidden history, its counts and its averages are the owner\'s only', asyn
       const { json } = await call(url, 'GET', headers as Record<string, string>);
       assert.equal(json.recentScores.length, 0);
       assert.deepEqual([json.stats.gamesPlayed, json.stats.averageScore], [null, null]);
-      assert.equal(json.stats.bestScore, 500);
+      assert.equal(json.stats.bestScore, null);
     }
     assert.equal((await call(`/api/scores/human-benchmark/user/${owner.id}`, 'GET', headers as Record<string, string>)).json.scores.length, 0);
   }

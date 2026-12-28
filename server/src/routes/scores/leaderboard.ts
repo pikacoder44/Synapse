@@ -44,7 +44,7 @@ router.get('/leaderboard', async (_req: Request, res: Response): Promise<void> =
            ) AS rank_per_user
          FROM game_results gr
          JOIN users u ON gr.user_id = u.id
-         WHERE gr.user_id IS NOT NULL
+         WHERE u.is_history_public IS NOT FALSE
        )
        SELECT
          id,

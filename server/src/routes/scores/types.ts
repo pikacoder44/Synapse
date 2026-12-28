@@ -45,9 +45,9 @@ export interface PublicPlayerProfile {
     is_history_public: boolean;
   };
   stats: {
-    gamesPlayed: number;
-    bestScore: number;
-    averageScore: number;
+    gamesPlayed: number | null;
+    bestScore: number | null;
+    averageScore: number | null;
     rank?: number | null;
   };
   recentScores: Array<{

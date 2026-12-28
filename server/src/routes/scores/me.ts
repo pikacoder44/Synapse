@@ -85,7 +85,7 @@ router.get('/me', requireAuth, async (req: Request, res: Response): Promise<void
                elapsed_ms,
                completed_at
              FROM game_results
-             WHERE user_id IS NOT NULL
+             WHERE user_id IN (SELECT id FROM users WHERE is_history_public IS NOT FALSE)
              ORDER BY
                user_id,
                total_score DESC,

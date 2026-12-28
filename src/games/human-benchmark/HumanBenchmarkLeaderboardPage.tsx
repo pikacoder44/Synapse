@@ -63,14 +63,9 @@ export function HumanBenchmarkLeaderboardPage({
     };
   }, [loadData]);
 
-  // Display names are not unique: match by account id, by username only for rows without one
+  // By account id only: names are not identities
   const isCurrentUser = (entry: HumanBenchmarkScoreRecord) =>
-    Boolean(
-      user &&
-        (entry.user_id
-          ? String(entry.user_id) === String(user.id)
-          : entry.player_name.toLowerCase() === user.username.toLowerCase())
-    );
+    Boolean(user && entry.user_id && String(entry.user_id) === String(user.id));
   const myIndex = entries.findIndex(isCurrentUser);
 
   const toRow = (entry: HumanBenchmarkScoreRecord): LeaderboardRow => ({

@@ -74,11 +74,7 @@ export function ScaleGuessLeaderboardPage({
   const sortedAllEntries = sortLeaderboardEntries(entries);
 
   const isCurrentUser = (entry: LeaderboardEntry) =>
-    Boolean(
-      user &&
-        (entry.username.toLowerCase() === user.username.toLowerCase() ||
-          (entry.user_id && user.id && Number(entry.user_id) === Number(user.id)))
-    );
+    Boolean(user && entry.user_id && Number(entry.user_id) === Number(user.id));
 
   const myIndex = sortedAllEntries.findIndex(isCurrentUser);
   const myEntry = myIndex !== -1 ? sortedAllEntries[myIndex] : null;

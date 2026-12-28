@@ -63,14 +63,17 @@ router.get('/user/:id', async (req: Request, res: Response): Promise<void> => {
       average_score: 0,
     };
 
-    // Calculate player's global standing if they have played and scored
+    const visible = isHistoryPublic || req.user?.userId === player.id;
+
+    // Calculate player's global standing if they have played and scored, among listed players
     let playerRank: number | null = null;
-    if (stats.best_score > 0) {
+    if (visible && stats.best_score > 0) {
       try {
         const { rows: rankRows } = await pool.query<{ rank: number }>(
           `SELECT COUNT(DISTINCT user_id)::int + 1 AS rank
            FROM game_results
-           WHERE total_score > $1;`,
+           WHERE total_score > $1
+             AND user_id IN (SELECT id FROM users WHERE is_history_public IS NOT FALSE);`,
           [stats.best_score],
         );
         if (rankRows.length > 0 && rankRows[0].rank) {
@@ -80,8 +83,6 @@ router.get('/user/:id', async (req: Request, res: Response): Promise<void> => {
         console.warn('Player rank calculation non-fatal error:', rankErr);
       }
     }
-
-    const visible = isHistoryPublic || req.user?.userId === player.id;
 
     let recentScores: Array<{
       id: number;
@@ -119,9 +120,9 @@ router.get('/user/:id', async (req: Request, res: Response): Promise<void> => {
         is_history_public: isHistoryPublic,
       },
       stats: {
-        // Counts and averages describe the history; the best score and rank are on the leaderboard anyway
+        // A hidden player is on no leaderboard, so nothing about their games is public
         gamesPlayed: visible ? stats.games_played : null,
-        bestScore: stats.best_score,
+        bestScore: visible ? stats.best_score : null,
         averageScore: visible ? stats.average_score : null,
         rank: playerRank,
       },

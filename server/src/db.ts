@@ -178,6 +178,11 @@ if (isPlaceholderUrl) {
   let nextUserId = 11;
   let nextResultId = 11;
 
+  const isListed = (id: number) => {
+    const user = memoryUsers.find((u) => u.id === id);
+    return !!user && user.is_history_public !== false;
+  };
+
   pool = {
     async query<T = any>(queryText: string, values: any[] = []): Promise<{ rows: T[] }> {
       const normalized = queryText.trim().replace(/\s+/g, ' ');
@@ -338,6 +343,12 @@ if (isPlaceholderUrl) {
       if (normalized.includes('translate(avatar_url')) {
         const matches = memoryUsers.filter((u) => u.avatar_url && !/^data:/i.test(u.avatar_url));
         return { rows: matches.map((u) => ({ avatar_url: u.avatar_url })) as unknown as T[] };
+      }
+
+      // Who is hidden (privacy.ts)
+      if (normalized.includes('FROM users WHERE is_history_public = FALSE')) {
+        const rows = memoryUsers.filter((u) => u.is_history_public === false).map((u) => ({ id: u.id }));
+        return { rows: rows as unknown as T[] };
       }
 
       // SELECT ... FROM users WHERE id = $1
@@ -510,7 +521,7 @@ if (isPlaceholderUrl) {
         // Per-user best records for rank comparison
         const userBestMap = new Map<number, MemoryGameResult>();
         for (const r of memoryGameResults) {
-          if (r.user_id === null || r.user_id === undefined) continue;
+          if (r.user_id === null || r.user_id === undefined || !isListed(r.user_id)) continue;
           const existing = userBestMap.get(r.user_id);
           if (
             !existing ||
@@ -551,7 +562,7 @@ if (isPlaceholderUrl) {
         // Per-user best: 4-tier tie-breaker (score DESC, error ASC, elapsed_ms ASC, completed_at ASC)
         const userBestMap = new Map<number, MemoryGameResult>();
         for (const r of memoryGameResults) {
-          if (r.user_id === null || r.user_id === undefined) continue;
+          if (r.user_id === null || r.user_id === undefined || !isListed(r.user_id)) continue;
           const existing = userBestMap.get(r.user_id);
           if (
             !existing ||
@@ -1286,6 +1297,19 @@ const byNcbRank = (a: NotColorBlindScoreRecord, b: NotColorBlindScoreRecord) =>
 const newestFirst = (a: { created_at: string }, b: { created_at: string }) =>
   new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
 
+/**
+ * The in-memory form of the leaderboard rule: only an existing account that has not hidden its history
+ * is listed. A row with no account id cannot be checked, so it is left out (never matched by name).
+ */
+async function listedInMemory<T extends { user_id: string | null }>(rows: T[]): Promise<T[]> {
+  const listed = await Promise.all(rows.map(async ({ user_id }) => {
+    if (!/^\d{1,9}$/.test(user_id ?? '')) return false;
+    const { rows: found } = await pool.query<{ is_history_public?: boolean | null }>('SELECT * FROM users WHERE id = $1', [Number(user_id)]);
+    return !!found[0] && found[0].is_history_public !== false;
+  }));
+  return rows.filter((_, i) => listed[i]);
+}
+
 export async function saveNotColorBlindScore(
   scoreData: SaveNotColorBlindScoreInput
 ): Promise<NotColorBlindScoreRecord> {
@@ -1332,10 +1356,11 @@ export async function saveNotColorBlindScore(
 
 export async function getNotColorBlindLeaderboard(limit = 50): Promise<NotColorBlindScoreRecord[]> {
   const safeLimit = Math.max(1, Math.min(limit, 100));
-  if (isUsingMemoryStore) return [...memoryNotColorBlindScores].sort(byNcbRank).slice(0, safeLimit);
+  if (isUsingMemoryStore) return (await listedInMemory([...memoryNotColorBlindScores].sort(byNcbRank))).slice(0, safeLimit);
 
   const { rows } = await pool.query(
     `SELECT ${NCB_COLUMNS} FROM public.not_color_blind_scores
+     WHERE EXISTS (SELECT 1 FROM public.users u WHERE u.id = app_user_id AND u.is_history_public IS NOT FALSE)
      ORDER BY score DESC, time_taken_seconds ASC, created_at ASC
      LIMIT $1`,
     [safeLimit]
@@ -1428,13 +1453,14 @@ export async function saveHumanBenchmarkScore(
 export async function getHumanBenchmarkLeaderboard(limit = 50): Promise<HumanBenchmarkScoreRecord[]> {
   const safeLimit = Math.max(1, Math.min(limit, 100));
   if (isUsingMemoryStore) {
-    return [...memoryHumanBenchmarkScores]
-      .sort((a, b) => a.average_reaction_ms - b.average_reaction_ms || -newestFirst(a, b))
-      .slice(0, safeLimit);
+    const ranked = [...memoryHumanBenchmarkScores]
+      .sort((a, b) => a.average_reaction_ms - b.average_reaction_ms || -newestFirst(a, b));
+    return (await listedInMemory(ranked)).slice(0, safeLimit);
   }
 
   const { rows } = await pool.query(
-    `SELECT ${HB_COLUMNS} FROM public.human_benchmark_scores
+    `SELECT ${HB_COLUMNS} FROM public.human_benchmark_scores s
+     WHERE EXISTS (SELECT 1 FROM public.users u WHERE u.id::text = s.user_id AND u.is_history_public IS NOT FALSE)
      ORDER BY average_reaction_ms ASC, created_at ASC
      LIMIT $1`,
     [safeLimit]
