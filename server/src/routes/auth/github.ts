@@ -4,6 +4,7 @@ import { UserRow, publicUser, sanitizeUsername, LINK_REFUSED, emailToAdd } from 
 import { startSession } from "../../session.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import { describeDbError } from "../../logSafe.js";
+import { isProduction } from "../../config.js";
 
 const router = Router();
 
@@ -24,7 +25,8 @@ export async function handleGitHubCallback(
   res: Response,
 ): Promise<void> {
   const code = typeof req.query.code === "string" ? req.query.code : undefined;
-  const clientOrigin = (process.env.CORS_ORIGIN || "http://localhost:5173").split(",")[0].trim();
+  // With no origin set, production stays on its own: a relative redirect, never localhost
+  const clientOrigin = (process.env.CORS_ORIGIN || (isProduction ? "" : "http://localhost:5173")).split(",")[0].trim();
   const state = typeof req.query.state === "string" ? req.query.state : "";
 
   // A refusal (the player pressed Cancel) goes back with its state too, so the app can tell

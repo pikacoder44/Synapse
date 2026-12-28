@@ -37,3 +37,18 @@ test('production accepts random secrets, and development needs none', () => {
   }
   assert.equal(load({}).status, 0);
 });
+
+test('with no CORS_ORIGIN, the GitHub callback redirects to localhost only outside production', () => {
+  const script = `import('./src/routes/auth/github.ts').then(async (m) => {
+    await (m.default.handleGitHubCallback ?? m.handleGitHubCallback)({ query: { code: 'c', state: 's' } }, { redirect: (to) => console.log('TO ' + to) });
+    process.exit(0);
+  });`;
+  const target = (env: Record<string, string>) => spawnSync(process.execPath, ['--import', 'tsx', '-e', script], {
+    cwd: path.resolve(__dirname, '..'),
+    env: { ...process.env, NODE_ENV: 'test', VERCEL: '', CORS_ORIGIN: '', DATABASE_URL: '', JWT_SECRET: randomBytes(32).toString('hex'), ...env },
+    encoding: 'utf8',
+  }).stdout.split('\n').find((line) => line.startsWith('TO '));
+  assert.equal(target({ NODE_ENV: 'production' }), 'TO /?code=c&state=s');
+  assert.equal(target({ VERCEL: '1' }), 'TO /?code=c&state=s');
+  assert.equal(target({}), 'TO http://localhost:5173/?code=c&state=s');
+});
