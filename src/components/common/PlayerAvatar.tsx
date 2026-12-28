@@ -16,6 +16,10 @@ export function PlayerAvatar({ name, src, size }: PlayerAvatarProps) {
       <img
         src={src}
         alt=""
+        width={size}
+        height={size}
+        loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setFailedSrc(src)}
         style={box}
