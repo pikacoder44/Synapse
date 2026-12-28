@@ -28,7 +28,7 @@ app.set('trust proxy', Number(process.env.TRUST_PROXY ?? (process.env.VERCEL ? 1
 app.disable('x-powered-by');
 
 // Same-origin requests need no CORS. Listed origins only; localhost is added outside production.
-const allowedOrigins = (process.env.CORS_ORIGIN ?? 'http://localhost:5173,http://127.0.0.1:5173')
+const allowedOrigins = (process.env.CORS_ORIGIN ?? (isProduction ? '' : 'http://localhost:5173,http://127.0.0.1:5173'))
   .split(',')
   .map((o) => o.trim());
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
@@ -42,7 +42,7 @@ app.use(cors({
 
 app.use((_req: Request, res: Response, next: NextFunction) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' });
-  // cors adds it only when it echoes an origin; a CDN copy must vary on it either way
+  // cors adds it only when it echoes an origin; any cache must vary on it either way
   res.vary('Origin');
   next();
 });
