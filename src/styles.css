@@ -1035,8 +1035,7 @@ html.lenis body {
 }
 .section-title,
 .hero-title,
-.cover-title,
-.collection-name {
+.cover-title {
   font-family: var(--font-display);
   text-wrap: balance;
 }
@@ -1225,50 +1224,102 @@ html.lenis body {
     align-items: end;
   }
 }
-/* Phones swipe through two rows; wider screens show all ten */
-.collections {
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-rows: auto auto;
-  grid-auto-columns: 42vw;
-  gap: 24px 12px;
-  margin-top: 32px;
-  padding: 8px 16px;
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-  scroll-padding-inline: 16px;
-  scrollbar-width: none;
-  & > li {
-    scroll-snap-align: start;
-  }
-  @media (min-width: 768px) {
-    grid: auto / repeat(5, 1fr);
-    gap: 28px 16px;
-    max-width: 1520px;
-    margin-inline: auto;
-    padding-inline: 24px;
-    overflow: visible;
-  }
+/* The home page video: a solid slab holding a 16:9 box, so nothing moves when the frame arrives */
+.video-stage {
+  position: relative;
+  max-width: 960px;
+  margin: 40px auto 0;
   @media (min-width: 1024px) {
-    padding-inline: 32px;
-    margin-top: 48px;
+    margin-top: 56px;
   }
 }
-.collection {
-  display: block;
-  border-radius: 8px;
-  &:focus-visible {
-    outline-offset: 6px;
+/* Arrows that point at the video: three nudges when it comes into view, three more on hover, then still.
+   Wide screens have them at both sides; narrower ones have a single arrow above. */
+.video-arrow {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  color: var(--tangerine);
+  filter: drop-shadow(0 3px 0 var(--well));
+  pointer-events: none;
+}
+.video-arrow-top {
+  bottom: calc(100% + 4px);
+  left: calc(50% - 20px);
+  --nudge: 0 6px;
+}
+.video-arrow-left,
+.video-arrow-right {
+  display: none;
+  top: calc(50% - 24px);
+  width: 48px;
+  height: 48px;
+}
+.video-arrow-left {
+  right: calc(100% + 24px);
+  --nudge: 10px 0;
+}
+.video-arrow-right {
+  left: calc(100% + 24px);
+  --nudge: -10px 0;
+}
+/* 960px of video, and room for an arrow on each side */
+@media (min-width: 1136px) {
+  .video-arrow-top {
+    display: none;
+  }
+  .video-arrow-left,
+  .video-arrow-right {
+    display: block;
   }
 }
-.collection-art {
-  display: block;
+@media (prefers-reduced-motion: no-preference) {
+  .video-stage[data-seen] .video-arrow {
+    animation: video-nudge var(--dur-count) var(--ease-in-out) 3;
+  }
+  /* A second name, so that hovering starts it again */
+  @media (hover: hover) {
+    .video-stage[data-seen]:hover .video-arrow {
+      animation-name: video-nudge-again;
+    }
+  }
+}
+@keyframes video-nudge {
+  50% {
+    translate: var(--nudge);
+  }
+}
+@keyframes video-nudge-again {
+  50% {
+    translate: var(--nudge);
+  }
+}
+.video-player {
+  position: relative;
   overflow: hidden;
-  aspect-ratio: 1;
-  margin-bottom: 12px;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--card);
-  transition: transform var(--dur-base) var(--ease-out);
+  background: var(--well);
+  box-shadow: 8px 8px 0 var(--well);
+  & iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+}
+/* The frame clips an outline drawn outside it */
+.video-player:has(.video-facade:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.video-facade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  cursor: pointer;
   & img {
     width: 100%;
     height: 100%;
@@ -1276,25 +1327,79 @@ html.lenis body {
     transition: transform var(--dur-slow) var(--ease-out);
   }
   @media (hover: hover) {
-    .collection:hover & {
-      transform: translateY(-6px);
-    }
-    .collection:hover & img {
-      transform: scale(1.06);
+    &:hover img {
+      transform: scale(1.03);
     }
   }
 }
-.collection-name {
-  display: block;
-  font-size: 17px;
-  line-height: 1.2;
-  font-weight: 750;
-  font-stretch: 106%;
+.video-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  /* The edge is drawn here: on the key itself its cut corner would clip it away */
+  filter: drop-shadow(0 6px 0 var(--well));
+  transition:
+    transform var(--dur-press),
+    filter var(--dur-press);
   @media (hover: hover) {
-    .collection:hover & {
+    .video-facade:hover & {
+      transform: translateY(-3px);
+    }
+  }
+  .video-facade:active & {
+    transform: translateY(4px);
+    filter: drop-shadow(0 2px 0 var(--well));
+  }
+}
+.video-key {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 68px;
+  background: var(--tangerine);
+  color: var(--well);
+  @media (max-width: 639px) {
+    width: 72px;
+    height: 52px;
+  }
+}
+.video-cover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px;
+  text-align: center;
+  background: var(--well);
+}
+.video-spinner {
+  width: 40px;
+  height: 40px;
+  border: 4px solid var(--border);
+  border-top-color: var(--tangerine);
+  border-radius: 50%;
+  animation: video-spin var(--dur-count) linear infinite;
+}
+@keyframes video-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+.video-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--soft);
+  text-underline-offset: 4px;
+  @media (hover: hover) {
+    &:hover {
+      color: var(--foreground);
       text-decoration: underline;
-      text-decoration-thickness: 2px;
-      text-underline-offset: 4px;
     }
   }
 }

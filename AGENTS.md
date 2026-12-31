@@ -256,12 +256,13 @@ Accents (OKLCH): `--tangerine`, `--lime`, `--cyan`, `--coral`, `--blue`. Also `-
 
 #### Home page: the front door
 The home page presents the platform: what Synapse is, what you can play, how you compete, why to register. **It never contains a playable game, a mini-game or a scroll experiment**; those belong on the game pages.
-- Order (`src/components/home/`): `Hero`, games (`GameCards`), `Collections`, `Leaderboards`, `Account`, `HomeFooter`. A header search replaces them with the matching `GameCards`.
+- Order (`src/components/home/`): `Hero`, games (`GameCards`), `VideoIntro`, `Leaderboards`, `Account`, `HomeFooter`. A header search replaces them with the matching `GameCards`.
 - The artwork carries the colour; the chrome stays obsidian. `data-tone="tangerine|light|lime"` on a cover or band sets a flat field and re-inks the shared buttons and text on it.
 - At the very top the header lies on the key art (`main[data-top]`).
 - **Leaderboards** and **Account** show only what the public leaderboards and the visitor's own results return, with loading, empty and error states.
 - A whole cover opens its game; its leaderboard link sits above that area.
-- Motion: one entrance in the hero, `.home-rise` (a CSS scroll timeline that only moves, so content shows without it), hover lift. Phones swipe through the collections.
+- Motion: one entrance in the hero, `.home-rise` (a CSS scroll timeline that only moves, so content shows without it), hover lift.
+- **Video** (`VideoIntro`, `src/lib/introVideo.ts`): a thumbnail stands in for YouTube. No player frame before a press on play, and `youtube-nocookie.com` only.
 - Links on the home page are real anchors (`RouteLink`, addresses from `src/lib/routes.ts`).
 
 #### Gameplay rules
