@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Shuffle } from "lucide-react";
 import { Account } from "@/components/home/Account";
-import { Collections } from "@/components/home/Collections";
 import { GameCards } from "@/components/home/GameCards";
 import { Hero } from "@/components/home/Hero";
 import { Leaderboards } from "@/components/home/Leaderboards";
+import { VideoIntro } from "@/components/home/VideoIntro";
 import { LAUNCHER_GAMES, type Bests } from "@/components/home/launcherData";
 import type { Navigate } from "@/components/home/RouteLink";
 import { useAuth } from "@/context/AuthContext";
@@ -78,7 +78,7 @@ export function HomePage({ onNavigate, searchQuery, onClearSearch }: HomePagePro
           </button>
         </div>
       </section>
-      <Collections onNavigate={onNavigate} />
+      <VideoIntro />
       <Leaderboards onNavigate={onNavigate} />
       <Account bests={bests} onNavigate={onNavigate} />
     </main>
