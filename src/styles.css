@@ -1233,6 +1233,67 @@ html.lenis body {
     margin-top: 56px;
   }
 }
+/* Arrows that point at the video: three nudges when it comes into view, three more on hover, then still.
+   Wide screens have them at both sides; narrower ones have a single arrow above. */
+.video-arrow {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  color: var(--tangerine);
+  filter: drop-shadow(0 3px 0 var(--well));
+  pointer-events: none;
+}
+.video-arrow-top {
+  bottom: calc(100% + 4px);
+  left: calc(50% - 20px);
+  --nudge: 0 6px;
+}
+.video-arrow-left,
+.video-arrow-right {
+  display: none;
+  top: calc(50% - 24px);
+  width: 48px;
+  height: 48px;
+}
+.video-arrow-left {
+  right: calc(100% + 24px);
+  --nudge: 10px 0;
+}
+.video-arrow-right {
+  left: calc(100% + 24px);
+  --nudge: -10px 0;
+}
+/* 960px of video, and room for an arrow on each side */
+@media (min-width: 1136px) {
+  .video-arrow-top {
+    display: none;
+  }
+  .video-arrow-left,
+  .video-arrow-right {
+    display: block;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .video-stage[data-seen] .video-arrow {
+    animation: video-nudge var(--dur-count) var(--ease-in-out) 3;
+  }
+  /* A second name, so that hovering starts it again */
+  @media (hover: hover) {
+    .video-stage[data-seen]:hover .video-arrow {
+      animation-name: video-nudge-again;
+    }
+  }
+}
+@keyframes video-nudge {
+  50% {
+    translate: var(--nudge);
+  }
+}
+@keyframes video-nudge-again {
+  50% {
+    translate: var(--nudge);
+  }
+}
 .video-player {
   position: relative;
   overflow: hidden;
@@ -1310,8 +1371,8 @@ html.lenis body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
-  padding: 16px;
+  gap: 12px;
+  padding: 8px;
   text-align: center;
   background: var(--well);
 }

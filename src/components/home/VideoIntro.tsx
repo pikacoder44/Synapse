@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { preconnect } from "react-dom";
-import { ExternalLink, Play, RotateCcw } from "lucide-react";
+import { motion, useInView } from "motion/react";
+import { ChevronsDown, ChevronsLeft, ChevronsRight, ExternalLink, Play, RotateCcw } from "lucide-react";
 import {
   isMissingThumbnail,
   LOAD_TIMEOUT_MS,
@@ -10,6 +11,8 @@ import {
   THUMBNAIL_URLS,
   WATCH_URL,
 } from "@/lib/introVideo";
+import { useReducedMotion } from "@/motion/reducedMotion";
+import { DUR, EASE_OUT } from "@/motion/tokens";
 
 const warmUp = () => preconnect(PLAYER_ORIGIN);
 
@@ -20,6 +23,9 @@ export function VideoIntro() {
   const [thumbnail, setThumbnail] = useState(0);
   const player = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const seen = useInView(stage, { once: true, amount: 0.4 });
+  const reduced = useReducedMotion();
 
   const play = () => {
     // The pressed button is about to go: keep the keyboard on the player
@@ -55,7 +61,22 @@ export function VideoIntro() {
           </p>
         </div>
 
-        <div className="video-stage">
+        {/* Rises into place once. Under reduced motion it is simply there */}
+        <motion.div
+          ref={stage}
+          className="video-stage"
+          data-seen={seen || undefined}
+          initial={reduced ? false : { opacity: 0, y: 24 }}
+          animate={reduced || seen ? { opacity: 1, y: 0 } : undefined}
+          transition={{ duration: DUR.slow / 1000, ease: EASE_OUT }}
+        >
+          {state === "idle" && (
+            <div aria-hidden="true">
+              <ChevronsDown className="video-arrow video-arrow-top" />
+              <ChevronsRight className="video-arrow video-arrow-left" />
+              <ChevronsLeft className="video-arrow video-arrow-right" />
+            </div>
+          )}
           <div ref={player} tabIndex={-1} data-state={state} className="video-player">
             {state === "idle" ? (
               <button type="button" className="video-facade" onClick={play} onPointerEnter={warmUp} onFocus={warmUp} aria-label="Play video: See Synapse in Action">
@@ -112,7 +133,7 @@ export function VideoIntro() {
               </>
             )}
           </div>
-        </div>
+        </motion.div>
 
         <p role="status" className="sr-only">
           {state === "loading" ? "Loading video…" : state === "failed" ? "The video did not load. Watch it on YouTube or try again." : ""}
